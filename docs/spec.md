@@ -20,7 +20,7 @@ The program and the library are written in C. They use the C library and nothing
 
 `llsh [arguments of bash]` becomes `/bin/bash` with these arguments, unchanged, in the sandbox.
 
-`llsh --rules`, with no other argument, prints one line `write DIRECTORY` for each writable directory one line `hide PATH` for each hidden path that exists, both as real paths, and one line `hide $NAME` for each pattern of variables, and exits.
+`llsh --rules`, with no other argument, prints the rules in the form of the configuration and exits: the writable directories and the hidden paths that exist, both as real paths, and the hidden variables.
 
 ## Configuration
 
