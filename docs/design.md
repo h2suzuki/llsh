@@ -122,9 +122,27 @@ The rest depends on the program. `systemctl --user restart web.service` does wha
 
 ## Services
 
-A service that runs outside does its work outside, whoever asks for it. If a command can talk to a tmux server, to `systemd --user` or to Docker, it can let them read hidden files. A list of what runs outside is therefore complete only if it includes the services.
+The rules for programs close one way out. There is a second one: a command can ask a program that is already running outside.
 
-They listen on unix sockets. Landlock can restrict these from Linux 7.1 on, which is newer than the kernels of Ubuntu 24.04, 26.04 and WSL 2. llsh uses a seccomp filter that hands every `connect` to the broker. The broker copies the address, decides, and makes the connection itself with the socket of the program. Because it uses its own copy, a program cannot change the address after the decision.
+Suppose that the user works in tmux, and a command runs
+
+```sh
+tmux run-shell 'cat ~/.ssh/id_ed25519 > /tmp/key'
+```
+
+1. `tmux` starts inside, like every program without a rule. It sends the text through a unix socket to the tmux server.
+2. The user has started this server in a terminal, so it is outside.
+3. The server starts `cat`. This `cat` is a child of the server and not of bash. The sandbox does not apply to it, and it reads the key.
+
+No right was taken from outside, and no program was started there by the broker. The server did what it is made for. Docker, which can mount any directory of the user, and `systemd --user` work in the same way. As long as commands can talk to them, the list of what runs outside is not complete.
+
+A rule for `tmux` would not help, because every program can open the socket; a few lines of Python are enough. What has to be judged is the connection:
+
+- **Landlock** can do this from Linux 7.1 on, which is newer than the kernels of Ubuntu 24.04, 26.04 and WSL 2.
+- **Closing all unix sockets** would also close those between programs inside, such as test databases, build daemons and the `multiprocessing` module of Python.
+- **A seccomp filter alone** sees that a process calls `connect`, but not where to: the address is in the memory of the process.
+
+llsh therefore uses a filter that stops every `connect` and hands it to the broker. The broker copies the address, decides, and makes the connection itself with the socket of the program. Because it uses its own copy, a program cannot change the address after the decision.
 
 A connection is allowed if
 
