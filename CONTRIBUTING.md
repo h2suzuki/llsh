@@ -7,9 +7,9 @@ Reports are welcome: what you did, what happened, what bash does in the same cas
 llsh stays useful by staying small. Before you add something, read the [principles](docs/design.md#principles). The design leaves out on purpose:
 
 - knowledge about a particular program, such as git, ssh or an agent, in the code
-- a way for a command to run outside the sandbox
-- a decision that depends on the text of a command
-- a process that remains after the command, or a program with privileges
+- a way to run a program without a sandbox
+- a decision that depends on how a command is written
+- a process that outlives the command and what it has started, or a program with privileges
 
 A new setting, a new kind of explanation, or a new dependency changes the design. Open an issue first.
 

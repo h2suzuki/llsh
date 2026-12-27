@@ -4,26 +4,106 @@ This document explains how llsh works and why it is built this way. The exact be
 
 ## Principles
 
-1. **One sandbox for every command.** No command runs outside, however it is written. A list of exceptions would make the result depend on spelling, and would grow with every tool.
-2. **Rules name places, not programs.** The configuration says which directories can be written and which files cannot be read. The program contains nothing about git, ssh or any agent. The shipped configuration names the places where common tools keep their credentials.
-3. **The kernel enforces.** llsh sets up the rules and becomes bash. Nothing of it remains that a command could ask for an exception, and it has no rights that the user does not have.
-4. **What an agent uses is its own.** The user's credentials are hidden. For its work the agent gets access of its own: an ssh agent, a token with few rights, a login of its own.
-5. **An explanation is a fact.** It appears only if a program has failed and the sandbox has refused it something, and it names that thing.
+1. **What runs outside is written down, and nothing else gets out.** The configuration names the programs that run outside and the services that commands may use. Whatever it does not name stays inside.
+2. **A decision looks at what is executed, not at what was typed.** It is made from the program and its arguments at the moment of the start.
+3. **Outside is a sandbox, too.** A program outside gets what is listed for it, and is otherwise under the same rules. No program runs without a sandbox.
+4. **The code knows no program.** Nothing in it is about git, ssh, gh or an agent. What is particular to a program is in the configuration, in one form for all.
+5. **The kernel enforces.** The part of llsh that runs in the programs, the library, can be left out or tricked, and then a command can do less, not more.
+6. **An explanation names what the sandbox has refused.** It appears only then.
 
 ## How a command runs
 
+llsh consists of one program and one library. The program has four roles:
+
+| Role | Where | Task |
+|---|---|---|
+| front | the process that the agent has started | waits for bash and returns its exit status |
+| broker | a child of the front, not confined | starts programs outside, and answers when a command wants to connect to something |
+| messenger | inside, in place of a program that is named in the configuration | hands the arguments to the broker, waits, and returns the exit status |
+| keeper | a child of the broker, one for each program outside | starts the program in its sandbox and reports its exit status |
+
+### A command inside: `make test`
+
+1. The agent starts `llsh -c 'make test'`. llsh reads `/etc/llsh.conf` and starts the broker.
+2. The broker starts a child. The child applies the sandbox to itself and becomes `/bin/bash -c 'make test'`.
+3. bash starts `make`, `make` starts the compiler, and so on. All of them are in the sandbox, because the kernel passes it on to every child.
+4. If a program fails because the sandbox has refused it a file, the library adds a line that names the file.
+5. bash ends, and the front ends with the same status.
+
+### A command outside: `gh pr list | head -3`
+
+1. bash reads the line, creates a pipe, and is about to start two programs: `gh` with `pr`, `list`, and `head` with `-3`.
+2. The library is loaded into bash. When a program is executed, it compares the name with those in the configuration. `head` is not there and starts as usual. For `gh`, it executes the messenger instead, with the path and the arguments of `gh`.
+3. The messenger sends the broker the path, the arguments, the environment, the working directory and the descriptors 0, 1 and 2. Descriptor 1 is the pipe.
+4. The broker looks up the first program with this name in the `PATH` with which llsh was started. If the command has meant another file, for example a script `./gh` in the repository, it goes on inside.
+5. The broker compares the arguments with the rules for `gh`. The result is *outside*, *refused*, or *inside*.
+6. For *outside*, the broker starts `gh` through a keeper, in a sandbox that is widened by what the rule lists: `gh` can read `~/.config/gh`. Its output goes directly into the pipe, and `head` reads it.
+7. `gh` ends, and the messenger ends with the same status. bash cannot tell the difference.
+
+A different way of writing changes steps 1 and 2, and nothing after them.
+
+### A command that wants to use a service: `tmux run-shell ...`
+
+1. `tmux` runs inside and calls `connect` for the socket of the tmux server.
+2. The kernel stops the call and asks the broker.
+3. The broker finds out which file is meant and who listens. The server was started by the user outside, and no line of the configuration names the socket. The answer is `EACCES`.
+4. `tmux` reports the error, and the library adds a line that names the socket.
+
+## Deciding when a program is started
+
+A shell command is a tree: lists of pipelines of simple commands, in subshells, loops and functions. Its leaves are the programs that are executed. llsh decides at the leaves. This has two advantages over reading the command beforehand, as text or as a syntax tree:
+
+- **The values are known.** `$TOOL pr list`, `gh auth $what`, `xargs gh`, an alias and a function can be judged only when they are executed.
+- **The rest of the tree is covered.** Scripts, Makefiles, and programs that start other programs reach the same point.
+
+It has one disadvantage: when `make && gh auth token` is refused, `make` has already run. The same is true for every command that fails.
+
+The library replaces the functions of the C library that execute a program. A program that does not use them, or that has removed the library from its environment, starts `gh` inside. `gh` then cannot read its login, and says so. A command can do less in this way, not more.
+
+## Rules for arguments
+
+A rule consists of the name of a program and of regular expressions, each for one whole argument:
+
 ```
-agent ──► llsh -c 'make test'
-            1. read /etc/llsh.conf
-            2. build the Landlock rule set
-            3. apply it to itself, for ever
-            4. become /bin/bash -c 'make test'
-                 └─ make, cc, git, ...   with a small library that explains refusals
+outside systemctl --user (status|restart) web\.service
+refuse  gh ... auth ... token
 ```
 
-The process that the agent has started is bash itself, with the same process number, descriptors and exit status. No other process is involved and no state is kept, so every command sees the current configuration.
+- Arguments are compared one by one, so a word in the text of another argument does not match. `gh issue create --title "auth token"` is not refused.
+- `...` stands for any number of arguments. It is meant for options in front of the word that matters, as in `gh -R owner/repo auth token`.
+- Arguments after the last expression are free.
+- A `refuse` line is stronger than an `outside` line. The order of the lines does not matter.
+- Arguments that match no line run inside, as everything else.
 
-llsh passes its arguments to bash without looking at them.
+`refuse` prevents accidents, such as printing a token into the transcript of the agent, and keeps back actions that the user wants to decide on. A tool can have more ways to do the same. What a program must not be able to do at all, it must not be granted.
+
+## What a program outside gets
+
+A rule grants the listed things to the program with these arguments, and not to every command that manages to start it. Three things ensure this:
+
+- **The program is the one that the user means.** It is looked up in the `PATH` with which llsh was started, and it must not lie in a directory that commands can write.
+- **The environment is that of the user.** `LD_PRELOAD=./own.so systemctl --user restart web.service` would otherwise give the command everything that the rule gives to `systemctl`. A program outside gets the environment with which llsh was started. Of the variables that the command has set, it gets those that a `pass` line names. If the command line sets another one, as in `FOO=1 gh pr list`, llsh says that `gh` does not get it.
+- **It is closed for the others.** Other commands cannot connect to a server that it starts, or look into its memory.
+
+How narrow a rule is then depends on the program. `systemctl` does what its arguments say. `gh`, `git`, `docker` and other agents start programs that the repository or the arguments name, and pass on what they were given.
+
+## Why outside is a sandbox, too
+
+A program without a sandbox passes its freedom on to whatever it starts, and the repository can determine what that is. `gh pr create` runs `git status`; `git status` runs the program that `core.fsmonitor` in `.git/config` names; and every command can write `.git/config`. Without a sandbox for `gh`, a single line there would be enough to read the ssh keys and to change `~/.bashrc`, and the sandbox around the other commands would be worth nothing.
+
+The usual remedy is a list of dangerous options, variables and settings for each tool, which is never complete. llsh needs no such list. A program that is started in this way finds the sandbox of `gh`: it can read the login of `gh`, and nothing more than any other command.
+
+## Services
+
+A service that runs outside does its work outside, whoever asks for it. If a command can talk to a tmux server, to `systemd --user` or to Docker, it can let them read hidden files. A list of what runs outside is therefore complete only if it includes the services.
+
+They listen on unix sockets. Landlock can restrict these from Linux 7.1 on, which is newer than the kernels of Ubuntu 24.04, 26.04 and WSL 2. llsh uses a seccomp filter that hands every `connect` to the broker. The broker copies the address, decides, and makes the connection itself with the socket of the program. Because it uses its own copy, a program cannot change the address after the decision.
+
+A connection is allowed if
+
+- it goes to the network,
+- a `connect` line names the socket, or
+- the server runs inside, even if an earlier command has started it. Test databases, build daemons and the like work without configuration.
 
 ## Hiding files
 
@@ -42,26 +122,27 @@ A file system can be mounted in two places, as WSL does with `/mnt/wslg/distro`.
 
 Landlock refuses with `EACCES`, the same error as for ordinary permissions. The reason has to come from somewhere else.
 
-llsh loads a small library into the programs that bash starts (`LD_PRELOAD`). It wraps the functions of the C library that open, create, rename and delete files. If one fails with `EACCES`, the library asks the kernel whether ordinary permissions would have allowed the access. If so, the sandbox is the reason, and the library remembers the path. If the program then ends with an error, it writes one line to standard error. If the program can do without the file, nothing is written.
+The library wraps the functions of the C library that open, create, rename and delete files, and `connect`. If one fails with `EACCES`, the library asks the kernel whether ordinary permissions would have allowed the access. If so, the sandbox has refused it, and the library remembers the path. If the program then ends with an error, it writes one line to standard error. If the program can do without the file, nothing is written.
 
-The library protects nothing. A program that does not use the C library, such as a Go program, is confined in the same way and only gets no explanation.
+A program that calls the kernel without the C library, such as a Go program, is confined in the same way, but gets no explanation for files. For a refused connection it gets one from the broker, which has decided it.
+
+The line says what the sandbox has refused, not that this was the reason for the failure: a program can go on without a file and fail because of something else.
 
 ## Credentials
 
-A program that sends a token has the token in its memory. A command that can use `gh` can therefore also learn the token of `gh`; no sandbox around the command changes that. There are two ways out: another process keeps the credential and signs for the command, or the command gets a credential that it may know.
+Credentials stay in files that only the programs outside can read. Everything else asks these programs: `git push` runs inside, and starts `ssh` or asks `gh auth git-credential` for the login. Therefore git needs no rule, and no command needs a token of its own.
 
-For ssh, the first way exists and is in use everywhere: the ssh agent. For tokens over https there is no such common way, and GitHub offers the second: tokens that are limited to a few repositories and permissions. llsh relies on both and adds nothing of its own.
+This keeps credentials out of the ordinary work of an agent: it does not come across them, and a program that searches the home directory for them does not find them. It does not stop a command that asks for them on purpose, as `gh auth git-credential` shows. An ssh agent goes further, because it never gives the key away.
 
 ## What the sandbox does not stop
 
-llsh protects against mistakes, and against a command that reads a credential or changes a file directly. It does not stop a command that takes a detour.
-
 | A command can | Why it stays open |
 |---|---|
-| let a service of the user act outside: a tmux server, `systemd-run --user`, Docker, a keyring. It can read hidden files in this way | these services listen on sockets in the file system, and Landlock in the kernels that llsh is made for cannot restrict those. (Linux 7.1 can; llsh does not use it.) Do not run a service that you cannot accept. Members of the group `docker` are root on the machine in effect |
-| on WSL, start Windows programs | a service outside starts them. Switch it off with `[interop] enabled=false` in `/etc/wsl.conf` |
-| write something into a repository that runs outside later: a Makefile, a git hook, `.git/config`, the settings of an agent, such as hooks in `.claude/settings.json` | a repository consists of files that somebody runs. Protecting two or three of them breaks git, and leaves the others |
-| send what it can read | the network is not filtered |
+| get what is shown to a program outside, if this program gives it away or starts other programs: `gh auth git-credential`, `ssh -o ProxyCommand=...`, a git hook or a line in `.git/config` | such a program passes its rights on. Show each program only what it needs, and use credentials with few rights |
+| do whatever an allowed service does for it. Docker mounts every file of the user | a service does not know the sandbox. Members of the group `docker` are root on the machine in effect; use rootless Docker |
+| write something that runs without llsh later: a Makefile, a git hook, the settings of an agent, such as hooks in `.claude/settings.json`, a tool in `~/.cache` or `~/.cargo/bin` | a workplace consists of files that somebody runs. Protecting two or three of them breaks git, and leaves the others |
+| send what it can read, and use services that listen on a network port, also on `localhost` | the network is not filtered |
+| exchange datagrams with a unix socket, for example with the system log | only connections are checked |
 | change permissions and times of the user's files everywhere, and see their names and sizes | Landlock does not cover `chmod`, `utime` and `stat` |
 | send signals to processes of the user | stopping a server that an earlier command has started needs this |
 | read a credential that is not in the configuration | a list can only name what is known. Look through it once |
@@ -72,15 +153,21 @@ llsh protects against mistakes, and against a command that reads a credential or
 |---|---|
 | `lsof`, `fuser`, `ss -p`, `gdb -p` and `strace -p` cannot look into processes of other commands | Landlock allows this only for processes in the same or an inner sandbox. The same rule keeps a command from reading hidden files through a process outside |
 | programs that build a sandbox from mounts do not start, such as bubblewrap, Podman and Flatpak | Landlock forbids mounting |
-| programs get no additional rights from the setuid and setgid bits: `sudo`, `su`, `crontab` | `no_new_privs`, which Landlock requires |
+| programs get no additional rights from the setuid and setgid bits: `sudo`, `su`, `crontab` | `no_new_privs` is set for the broker and everything that it starts, inside and outside |
 | a hard link to a file outside the writable directories fails with `Invalid cross-device link` | Landlock reports it in this way |
 | `test -w` says that a file can be written although it cannot | Landlock does not take part in `access` |
-| `LD_PRELOAD`, `LLSH` and `ASAN_OPTIONS` are set | the library needs the first two. A program that is built with GCC's AddressSanitizer does not start behind a preloaded library unless `ASAN_OPTIONS` contains `verify_asan_link_order=0`. If a build sets this variable itself, add the option there, or `unset LD_PRELOAD`, which switches the explanations off |
+| `io_uring` is not available, and 32-bit programs cannot connect | both would go around the check of connections |
+| a server sees the broker as the process that has connected | the broker makes the connection |
+| the broker remains while processes of the command run in the background | they may start programs or connect later |
+| on WSL, Windows programs do not start, such as `clip.exe` or `code` | they are started by a service outside. A `connect` line for `/run/WSL` opens it, and then a command can do everything that a Windows program of the user can |
+| `LD_PRELOAD`, `LLSH`, `LLSH_PROGRAMS` and `ASAN_OPTIONS` are set | the library needs the first three. A program that is built with GCC's AddressSanitizer does not start behind a preloaded library unless `ASAN_OPTIONS` contains `verify_asan_link_order=0`. If a build sets this variable itself, add the option there, or `unset LD_PRELOAD`, which switches explanations and programs outside off |
 
 ## Alternatives
 
 | Alternative | Why not |
 |---|---|
+| comparing the text of a command | the result depends on the spelling |
+| reading the syntax tree before the command runs | does not know the values, and does not see scripts and programs that start other programs |
+| a changed bash | must be maintained for every version of bash, and sees only what bash itself starts |
+| no sandbox for programs outside | see [above](#why-outside-is-a-sandbox-too) |
 | namespaces instead of Landlock, as in bubblewrap | in a user namespace, files of root belong to `nobody`. ssh then rejects its own configuration, and an agent draws wrong conclusions |
-| a helper with root rights that also covers sockets and single files below a writable directory | closes the first and part of the third gap above, at the price of a new program with root rights on the machine |
-| running chosen programs outside | needs a list of programs and of harmless arguments, and is a way out |

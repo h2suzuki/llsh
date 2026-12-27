@@ -2,7 +2,8 @@
 
 A weakness is a way for a command in llsh to
 
-- change a file outside the writable directories, or read a hidden one, that is not listed in [What the sandbox does not stop](docs/design.md#what-the-sandbox-does-not-stop)
+- change a file outside the writable directories, read a hidden one, or connect to a service that the configuration does not name, in a way that is not listed in [What the sandbox does not stop](docs/design.md#what-the-sandbox-does-not-stop)
+- give a program outside more than its rule lists
 - run although the sandbox could not be set up
 - gain rights through llsh or its library that the user does not have
 
