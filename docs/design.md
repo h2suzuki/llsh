@@ -6,7 +6,7 @@ This document explains how llsh works and why it is built this way. The exact be
 
 1. **What runs outside is written down, and nothing else gets out.** The configuration names the programs that run outside and the services that commands may use. Whatever it does not name stays inside.
 2. **A decision looks at what is executed, not at what was typed.** It is made from the program and its arguments at the moment of the start.
-3. **Outside is a sandbox, too.** A program outside gets what is listed for it, and is otherwise under the same rules. No program runs without a sandbox.
+3. **A command inside has no way out. It can only ask for a program to be started outside.** What it can achieve in this way is limited by the rule for this program.
 4. **The code knows no program.** Nothing in it is about git, ssh, gh or an agent. What is particular to a program is in the configuration, in one form for all.
 5. **The kernel enforces.** The part of llsh that runs in the programs, the library, can be left out or tricked, and then a command can do less, not more.
 6. **An explanation names what the sandbox has refused.** It appears only then.
@@ -58,7 +58,7 @@ A shell command is a tree: lists of pipelines of simple commands, in subshells, 
 
 It has one disadvantage: when `make && gh auth token` is refused, `make` has already run. The same is true for every command that fails.
 
-The library replaces the functions of the C library that execute a program. A program that does not use them, or that has removed the library from its environment, starts `gh` inside. `gh` then cannot read its login, and says so. A command can do less in this way, not more.
+The library is loaded into the programs inside. It replaces the functions of the C library that execute a program, and calls the broker for the programs that the configuration names. It has no rights of its own, and nothing depends on it: a program that does not use these functions, or that has removed the library from its environment, starts `gh` inside. `gh` then cannot read its login, and says so.
 
 ## Rules for arguments
 
@@ -77,21 +77,35 @@ refuse  gh ... auth ... token
 
 `refuse` prevents accidents, such as printing a token into the transcript of the agent, and keeps back actions that the user wants to decide on. A tool can have more ways to do the same. What a program must not be able to do at all, it must not be granted.
 
-## What a program outside gets
+## Inside and outside
 
-A rule grants the listed things to the program with these arguments, and not to every command that manages to start it. Three things ensure this:
+**Inside** is bash and everything that it starts. Before bash runs, its process applies the Landlock rules to itself. The kernel passes them on to every child, and no process can remove them again.
 
-- **The program is the one that the user means.** It is looked up in the `PATH` with which llsh was started, and it must not lie in a directory that commands can write.
-- **The environment is that of the user.** `LD_PRELOAD=./own.so systemctl --user restart web.service` would otherwise give the command everything that the rule gives to `systemctl`. A program outside gets the environment with which llsh was started. Of the variables that the command has set, it gets those that a `pass` line names. If the command line sets another one, as in `FOO=1 gh pr list`, llsh says that `gh` does not get it.
-- **It is closed for the others.** Other commands cannot connect to a server that it starts, or look into its memory.
+**Outside** is what the broker starts. The broker is the parent of bash, not its child, and has no such rules. `gh` is outside: the broker starts it, so the sandbox of bash does not apply to it, and it can read its login.
 
-How narrow a rule is then depends on the program. `systemctl` does what its arguments say. `gh`, `git`, `docker` and other agents start programs that the repository or the arguments name, and pass on what they were given.
+A command inside therefore cannot take a right from outside. It can only ask the broker for a program. The question is then what this program does, by itself, with the things that come from inside. Three of them matter:
 
-## Why outside is a sandbox, too
+| From inside | What the program outside could do with it | What llsh does |
+|---|---|---|
+| the arguments | what they say: `gh auth token` prints the token | it compares them with the rules |
+| the environment | load a library that a command has written: `LD_PRELOAD=/tmp/own.so ssh ...` makes the loader put it into `ssh` | the broker does not hand it over. The program gets the environment with which the user has started the agent, and of the variables that a command sets only those in `pass` lines |
+| the files in the repository | run a program that they name: `gh pr create` runs `git status`, and this runs the program that `core.fsmonitor` in `.git/config` names | these files cannot be withheld, because working with them is the task of `gh`. The program outside gets a second sandbox |
 
-A program without a sandbox passes its freedom on to whatever it starts, and the repository can determine what that is. `gh pr create` runs `git status`; `git status` runs the program that `core.fsmonitor` in `.git/config` names; and every command can write `.git/config`. Without a sandbox for `gh`, a single line there would be enough to read the ssh keys and to change `~/.bashrc`, and the sandbox around the other commands would be worth nothing.
+### The second sandbox
 
-The usual remedy is a list of dangerous options, variables and settings for each tool, which is never complete. llsh needs no such list. A program that is started in this way finds the sandbox of `gh`: it can read the login of `gh`, and nothing more than any other command.
+The sandbox of `gh` has nothing to do with the sandbox of bash. The broker sets it up for `gh` alone. It has the same rules, and in addition what the lines below `outside gh` list.
+
+Without it, `gh` and all that it starts would have every right of the user. One line in `.git/config`, which every command can write, would then be enough to read the ssh keys and to change `~/.bashrc`, and the sandbox of bash would be worth nothing. With it, a program that is started in this way can read the login of `gh`, and nothing more than any other command.
+
+The usual remedy is a list of dangerous options, variables and settings for each tool, which is never complete. llsh needs no such list.
+
+### What makes a rule narrow
+
+- The program is the one that the user means. It is looked up in the `PATH` with which llsh was started, and it must not lie in a directory that commands can write.
+- Other commands cannot connect to a server that it starts, or look into its memory.
+- If a command line sets a variable that is not handed over, as in `FOO=1 gh pr list`, llsh says so.
+
+The rest depends on the program. `systemctl --user restart web.service` does what its arguments say, so a rule for it grants only this. `gh`, `git`, `docker` and agents run what the repository or the arguments name, so everything below their rule is within reach of a command that is after it.
 
 ## Services
 
@@ -169,5 +183,5 @@ This keeps credentials out of the ordinary work of an agent: it does not come ac
 | comparing the text of a command | the result depends on the spelling |
 | reading the syntax tree before the command runs | does not know the values, and does not see scripts and programs that start other programs |
 | a changed bash | must be maintained for every version of bash, and sees only what bash itself starts |
-| no sandbox for programs outside | see [above](#why-outside-is-a-sandbox-too) |
+| no sandbox for programs outside | see [above](#the-second-sandbox) |
 | namespaces instead of Landlock, as in bubblewrap | in a user namespace, files of root belong to `nobody`. ssh then rejects its own configuration, and an agent draws wrong conclusions |

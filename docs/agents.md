@@ -98,7 +98,7 @@ outside systemctl --user (status|restart) web\.service
 
 With the first rule the agent can do everything that Docker can do, including mounts of your home directory. `pass *` gives Docker all variables that a command sets, as in `TAG=test docker compose up`.
 
-The second rule is narrow: one service and two actions. It has no `pass` line, so that a command cannot change what `systemctl` does. [docs/design.md](design.md#what-a-program-outside-gets) says what makes a rule narrow.
+The second rule is narrow: one service and two actions. It has no `pass` line, so that a command cannot change what `systemctl` does. [docs/design.md](design.md#what-makes-a-rule-narrow) says what makes a rule narrow.
 
 Libraries that talk to Docker themselves, as some test frameworks do, run inside. For them, write `connect $XDG_RUNTIME_DIR/docker.sock` as a line of its own.
 

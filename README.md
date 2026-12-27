@@ -56,9 +56,9 @@ agent ─► llsh ─► bash ──┬─► gh pr list ──► broker: rule 
                         └─► head -3   inside  ◄────┘
 ```
 
-The kernel keeps the commands in the sandbox. The broker starts the programs that belong outside, and connects commands to the services that they may use. It ends with the last command. There is no daemon, no container and no program with special rights.
+The sandbox applies to bash and to everything that bash starts. The kernel enforces it, and no command can leave it. `gh` is outside, because the broker starts it and not bash. The broker also connects commands to the services that they may use. It ends with the last command. There is no daemon, no container and no program with special rights.
 
-"Outside" does not mean without limits. Such a program has a sandbox of its own: the same one, plus what you have listed for it.
+`gh` in turn runs `git`, which runs programs that the repository names. Therefore the broker gives `gh` a sandbox of its own: with the same rules, and with what you have listed below `outside gh`.
 
 [docs/design.md](docs/design.md) explains this step by step.
 
