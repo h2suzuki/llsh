@@ -49,6 +49,19 @@ A different way of writing changes steps 1 and 2, and nothing after them.
 3. The broker finds out which file is meant and who listens. The server was started by the user outside, and no line of the configuration names the socket. The answer is `EACCES`.
 4. `tmux` reports the error, and the library adds a line that names the socket.
 
+### Why the broker is above bash
+
+```
+agent ─► llsh ─► broker ─► bash ─► gh (messenger) ┄┄► broker ─► keeper ─► gh
+        waits    outside   └────── inside ──────┘                outside
+```
+
+To start programs outside, the broker could just as well stand beside bash. It has to be above bash because of the services: before it can decide about a `connect`, it has to read the address from the memory of the calling process and to take its socket. Linux allows this only to an ancestor of the process, if `ptrace_scope` is 1 as on Ubuntu ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)).
+
+llsh and the broker are two processes because they end at different times. The agent waits for llsh, so llsh ends with bash. A server that the command has left in the background still needs an ancestor that answers its `connect`, so the broker stays.
+
+Being the parent gives bash nothing. Landlock rules and environment go from parent to child, never back.
+
 ## Deciding when a program is started
 
 A shell command is a tree: lists of pipelines of simple commands, in subshells, loops and functions. Its leaves are the programs that are executed. llsh decides at the leaves. This has two advantages over reading the command beforehand, as text or as a syntax tree:

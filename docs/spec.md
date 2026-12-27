@@ -125,12 +125,12 @@ Everything else is passed on as it is: descriptors, working directory, umask, re
 
 For each `connect`, the broker
 
-1. takes the socket of the caller with `pidfd_getfd` and copies the address with `process_vm_readv`; if this is not possible, the answer is `EACCES`
+1. takes the socket of the caller with `pidfd_getfd` and copies the address with `process_vm_readv`; if this is not possible, the answer is `EACCES`. Before Linux 6.9, which has no descriptors for threads, it takes the socket from the process of the calling thread
 2. for an address of the family `AF_UNIX`, finds the socket. A path is resolved from the root or working directory of the caller, and pinned with a descriptor
 3. allows the connection if one of these is true:
    - the family is not `AF_UNIX`
    - a `connect` line of the sandbox of the caller names the socket, or a directory above it
-   - the server runs *inside*: every process that holds the listening socket does. The socket is found through `sock_diag`, and the processes through `/proc/<number>/fd`
+   - the server runs *inside*: every process that holds the listening socket does. The socket is found through `sock_diag` (kernel module `unix_diag`), and the processes through `/proc/<number>/fd`
 4. connects the socket of the caller, with its own copy of the address and with the pinned file, and returns the result; or returns `EACCES`
 
 The answer to one caller does not wait for the connection of another.
@@ -215,4 +215,4 @@ A child that was created with `fork` starts with nothing remembered. A child tha
 - **Configuration.** Each error above gives its message and status 126, and nothing runs.
 - **Agents.** Each agent in the table of [agents.md](agents.md#connecting-an-agent) runs one command with a local substitute for its model. These tests are separate, because they need the agents.
 
-They must pass on Ubuntu 24.04 and 26.04, and on WSL 2.
+They must pass on Ubuntu 24.04 and 26.04, and on WSL 2, with `ptrace_scope` 1.
