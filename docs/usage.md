@@ -169,7 +169,7 @@ allow codex exec ...
     everything
 ```
 
-The second agent then runs on the host, as if you had started it, and finds its login. If it is [connected](#1-connect-your-agent) to llsh as well, its commands are again in the sandbox. Note that `everything` relies on the second agent: its own tools can edit your files, and options on its command line can change its settings.
+The second agent then runs on the host, as if you had started it, and finds its login. If it is [connected](#1-connect-your-agent) to llsh as well, its commands are again in the cage. Note that `everything` relies on the second agent: its own tools can edit your files, and options on its command line can change its settings.
 
 ### 2.6 Change the system
 
@@ -193,7 +193,7 @@ A line that begins with `llsh: refused` says what was refused. There are three a
 - **It is needed.** Add a line to `~/.config/llsh.conf`. The next command can use it, and nothing has to be restarted.
 - **You do it yourself**, in your own terminal.
 
-If a command fails without such a line, the sandbox is usually not the reason. To be sure,
+If a command fails without such a line, the cage is usually not the reason. To be sure,
 
 - run the command in your own terminal, once in bash and once in `llsh`
 - `llsh --explain gh pr list` says what happens to a program with a rule

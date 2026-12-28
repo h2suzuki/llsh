@@ -1,6 +1,8 @@
 # Problem and requirements
 
-This document says which problem llsh solves, why the problem exists, and what llsh has to achieve. It is the measure for everything else in this repository. How llsh is built is in the [design](design.md).
+This document says which problem llsh solves, why the problem exists, and what llsh has to achieve. It is the measure for everything else in this repository. How llsh is built, and what the design has added of its own, is in the [design](design.md).
+
+Two words are kept apart in all documents. A *sandbox* is what an agent brings itself, such as the one that is built into Claude Code. The *cage* is what llsh puts commands into.
 
 1. [The problem](#1-the-problem)
 2. [The goal](#2-the-goal)

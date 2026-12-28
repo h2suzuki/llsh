@@ -2,7 +2,7 @@
 
 This document says exactly what llsh does, as far as it can be seen from outside. The program and its tests are written after it. The reasons, and how the parts work together, are in the [design](design.md).
 
-A *command* is every program that runs in the sandbox. A *call* is one start of llsh by the agent, with everything that comes from it. The *agent* is the program that starts llsh; if you start it yourself, it is your terminal.
+A *command* is every program that runs in the cage. A *call* is one start of llsh by the agent, with everything that comes from it. The *agent* is the program that starts llsh; if you start it yourself, it is your terminal.
 
 1. [Files](#1-files)
 2. [Command line](#2-command-line)
@@ -40,12 +40,12 @@ The program and the library are written in C and use only the C library.
 
 | Call | Effect |
 |---|---|
-| `llsh` | an interactive bash in the sandbox |
-| `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the sandbox |
+| `llsh` | an interactive bash in the cage |
+| `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the cage |
 | `llsh --rules` | prints the rules in force, with patterns and links resolved, and ends |
 | `llsh --explain PROGRAM [ARGUMENT...]` | prints what would happen to this program with these arguments, and the line that decides, and ends. The program is not started |
 
-The options count only as the first argument. If `llsh` is started by a command, it starts bash in the same sandbox, and the options work as well. llsh finds this out by asking for the broker, not from a variable.
+The options count only as the first argument. If `llsh` is started by a command, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable.
 
 ## 3. The rule file
 
@@ -71,7 +71,7 @@ Indented lines belong to the `allow` line above them:
 | `write DIRECTORY` | can do everything below this directory |
 | `connect SOCKET` | can connect to this socket |
 | `env NAME...` | gets these variables: with the value that the command has set, or else with that of the agent, even if it is hidden. The names can be patterns |
-| `everything` | runs without a sandbox, and gets the whole environment of the agent |
+| `everything` | runs without a cage, and gets the whole environment of the agent |
 
 A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
 
@@ -98,10 +98,10 @@ llsh prints `llsh: ` with the reason and, for an error in the rule file, the num
 - there is no rule file, or it contains anything else than described above
 - commands could write to the rule file or to the files of llsh
 - a path lies below a `write` directory, except in a `connect` line, or a `write` line names something that is not a directory
-- the kernel does not offer what the sandbox needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1
+- the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1
 - anything else fails before bash has started
 
-Commands never run without the sandbox.
+llsh never starts a command outside the cage because of an error.
 
 ## 4. What a command can do
 
@@ -205,7 +205,7 @@ For files, services and processes, the message appears
 
 ## 7. Differences from bash
 
-These commands work in bash and not in llsh, because of the protection or because the kernel does not allow it in a sandbox:
+These commands work in bash and not in llsh, because of the protection or because the kernel does not allow it in the cage:
 
 | Command | What happens |
 |---|---|

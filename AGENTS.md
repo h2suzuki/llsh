@@ -17,5 +17,5 @@ The causes A to E of the [problem](docs/requirements.md#12-why-it-happens) are t
 - **If a defect seems to need an exception, a new setting or a special case for one tool, change the design instead.**
 - **What you have chosen is a choice.** Give the reason. Do not call it decided or accepted; the maintainer decides by merging.
 - **Write about the present.** No earlier versions, no attempts, nothing that is not in this repository. The reason for a change belongs in the commit message.
-- **Write simple English,** for every agent and not for one. Use the same word for the same thing: command, sandbox, broker, library, rule.
+- **Write simple English,** for every agent and not for one. Use the same word for the same thing: command, cage, broker, library, rule. The *cage* is what llsh puts commands into. *Sandbox* is only for what an agent brings itself.
 - **One change is one commit.**

@@ -1,8 +1,8 @@
 # llsh
 
-**A shell for coding agents that keeps them in a sandbox without tripping them up.**
+**A shell for coding agents that confines their commands without tripping them up.**
 
-Claude Code, Codex and other agents run commands on your machine. A sandbox protects you from their mistakes. But then the agent struggles with the sandbox: commands fail for reasons that it cannot see, it tries again and again, and in the end it asks you. llsh is a bash with a sandbox of its own. In it, a command either works as in bash, or says that your rules forbid it.
+Claude Code, Codex and other agents run commands on your machine. Their built-in sandbox protects you from mistakes. But then the agent struggles with the sandbox: commands fail for reasons that it cannot see, it tries again and again, and in the end it asks you. llsh takes the place of this sandbox. It is a bash in a cage: a command shall either work as in bash, or say that your rules do not allow it.
 
 > **Status:** llsh is not implemented yet. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md), from which it will be written. The commands below show how it will be used.
 
@@ -29,14 +29,14 @@ llsh: refused: write ~/.npm/_cacache. No rule allows it. If it is needed, ask th
 
 ## How it works
 
-Your agent starts `llsh` instead of `bash`. llsh starts bash in the sandbox, and next to it a *broker*, which is not in the sandbox.
+Your agent starts `llsh` instead of `bash`. llsh starts bash in the cage, and next to it a *broker*, which is not in the cage.
 
 ```
   your agent
       |
       |  llsh -c "gh pr list | head -3"
       v
-  +-- sandbox ----------------------+        +-- broker -------------------+
+  +-- cage -------------------------+        +-- broker -------------------+
   |                                 |        |                             |
   |  bash                           |        |  Do the rules allow         |
   |   |                             |        |  "gh" with "pr list"?       |
@@ -51,7 +51,7 @@ Your agent starts `llsh` instead of `bash`. llsh starts bash in the sandbox, and
   +---------------------------------+
 ```
 
-The sandbox is [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a part of the Linux kernel. There is no container, no daemon, and nothing runs as root. The [design](docs/design.md) explains it step by step.
+The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a part of the Linux kernel. There is no container, no daemon, and nothing runs as root. The [design](docs/design.md) explains it step by step.
 
 ## What a command can and cannot do
 
@@ -130,6 +130,6 @@ The [design](docs/design.md#8-what-llsh-does-not-stop) has the full list with th
 | [docs/design.md](docs/design.md) | how it is built, and why in this way |
 | [docs/spec.md](docs/spec.md) | what exactly it does: options, rules, messages |
 
-If you find a way out of the sandbox that the design does not list, please report it privately: *Security*, then *Report a vulnerability*. Everything else can be an issue.
+If you find a way out of the cage that the design does not list, please report it privately: *Security*, then *Report a vulnerability*. Everything else can be an issue.
 
 [MIT license](LICENSE)

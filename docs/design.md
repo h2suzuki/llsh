@@ -4,7 +4,7 @@ This document says how llsh is built, and why in this way. It answers the causes
 
 1. [Overview](#1-overview)
 2. [The way of a command](#2-the-way-of-a-command)
-3. [The sandbox](#3-the-sandbox) (A, B)
+3. [The cage](#3-the-cage) (A, B)
 4. [Programs that get more](#4-programs-that-get-more) (C)
 5. [Services](#5-services) (C)
 6. [Explaining refusals](#6-explaining-refusals) (D)
@@ -24,7 +24,7 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 |                      |                                                           |
 |                      | starts                                                    |
 |                      v                                                           |
-|  +-- SANDBOX ----------------+        +-- BROKER -----+   +-- SANDBOX OF gh --+  |
+|  +-- CAGE -------------------+        +-- BROKER -----+   +-- CAGE OF gh -----+  |
 |  |                           |        |               |   |                   |  |
 |  |  bash                     |        |  compares     |   |  gh               |  |
 |  |   |                       |  (1)   |  with the     |   |  can also read    |  |
@@ -53,12 +53,12 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 
 | Part | Runs | Task |
 |---|---|---|
-| **sandbox** | in the kernel | takes rights away from bash and from everything that bash starts |
-| **broker** | outside the sandbox, one for each call of llsh | decides about what the sandbox cannot decide: starting a program with more rights, and connecting to a service |
-| **library** | in every program in the sandbox | passes programs that have a rule on to the broker, and explains refusals |
+| **cage** | in the kernel | takes rights away from bash and from everything that bash starts |
+| **broker** | outside the cage, one for each call of llsh | decides about what the cage cannot decide: starting a program with more rights, and connecting to a service |
+| **library** | in every program in the cage | passes programs that have a rule on to the broker, and explains refusals |
 | **rule file** | `~/.config/llsh.conf` | says what is allowed |
 
-The sandbox protects. The library only helps: a program without it can do less, not more.
+The cage protects. The library only helps: a program without it can do less, not more.
 
 llsh and the broker are ordinary programs of the user. There is no daemon, and nothing needs root.
 
@@ -67,8 +67,8 @@ llsh and the broker are ordinary programs of the user. There is no daemon, and n
 ### 2.1 An ordinary command: `make test`
 
 1. The agent starts `llsh -c 'make test'`. llsh reads the rules and starts the broker.
-2. The broker starts a child. The child puts itself into the sandbox and becomes `/bin/bash -c 'make test'`.
-3. bash starts `make`, `make` starts the compiler. All of them are in the sandbox, because the kernel passes it on to every child.
+2. The broker starts a child. The child puts itself into the cage and becomes `/bin/bash -c 'make test'`.
+3. bash starts `make`, `make` starts the compiler. All of them are in the cage, because the kernel passes it on to every child.
 4. bash ends, and llsh ends with the same status.
 
 Neither the library nor the broker has anything to do.
@@ -85,7 +85,7 @@ allow gh
 1. bash resolves the line. It makes a pipe and is about to start two programs: `gh` with the arguments `pr` and `list`, and `head` with `-3`.
 2. When `gh` is executed, the library finds the name in the rules and asks the broker instead.
 3. The broker compares the arguments with the rules for `gh`. They are allowed.
-4. The broker starts `gh` in a sandbox of its own. It is the same as the one of all commands, except that `gh` can read `~/.config/gh`. Its output goes into the pipe that bash has made.
+4. The broker starts `gh` in a cage of its own. It is the same as the one of all commands, except that `gh` can read `~/.config/gh`. Its output goes into the pipe that bash has made.
 5. `gh` ends, and bash gets its exit status, as if it had started `gh` itself.
 
 Another way of writing the command changes step 1 only. This is why causes A and C disappear together.
@@ -93,14 +93,14 @@ Another way of writing the command changes step 1 only. This is why causes A and
 ### 2.3 A refusal: `echo 'alias ll="ls -l"' >> ~/.bashrc`
 
 1. bash opens `~/.bashrc` for writing. No rule allows this, and the kernel refuses.
-2. The library asks the kernel whether the user could have written the file without the sandbox. This is so, therefore the sandbox is the reason, and the library says so.
+2. The library asks the kernel whether the user could have written the file without the cage. This is so, therefore the cage is the reason, and the library says so.
 
 ```
 llsh: refused: write ~/.bashrc. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
 bash: line 1: /home/ann/.bashrc: Permission denied
 ```
 
-## 3. The sandbox
+## 3. The cage
 
 ### 3.1 Landlock, not namespaces
 
@@ -130,7 +130,7 @@ A seccomp filter, with which the kernel can refuse or forward single system call
 | `connect` | the kernel stops the call and asks the broker | see [Services](#5-services) |
 | `io_uring_setup` | fails with `ENOSYS` | it could connect without the filter. Programs fall back to ordinary calls |
 | `connect` of the 32-bit and x32 interfaces | fails with `ENOSYS` | the same |
-| `ioctl` with `TIOCSTI` or `TIOCLINUX` | fails with `EPERM` | it types into the terminal of the user, where the text would be executed without a sandbox |
+| `ioctl` with `TIOCSTI` or `TIOCLINUX` | fails with `EPERM` | it types into the terminal of the user, where the text would be executed outside the cage |
 | `prctl(PR_SET_DUMPABLE, 0)` | does nothing and reports success | `ssh-agent` and others protect their memory with it. The broker could then not see where they connect. Other calls of llsh cannot read the memory in any case, because Landlock forbids it |
 
 The broker also sets `no_new_privs` for itself and everything below. With it, `sudo` and other setuid programs get no additional rights, not even in a program with a rule.
@@ -138,14 +138,14 @@ The broker also sets `no_new_privs` for itself and everything below. With it, `s
 ### 3.4 Processes
 
 ```
-agent --- llsh --- broker --+-- bash --- commands                (sandbox)
+agent --- llsh --- broker --+-- bash --- commands                (cage)
                             |
-                            +-- keeper --- gh --- what gh starts (sandbox of gh)
+                            +-- keeper --- gh --- what gh starts (cage of gh)
 ```
 
 - **llsh** waits for bash and ends with it, because the agent waits for llsh. The **broker** stays as long as a command runs in the background. It is in a process group of its own, so that it survives when the agent stops the group of the command.
-- The broker is the parent of bash for one reason: to decide about a `connect`, it has to read the address from the memory of the calling process, and Ubuntu allows this only to an ancestor ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). Being the parent gives bash nothing. The sandbox and the environment go from parent to child, never back.
-- A **keeper** is a small process of llsh above each program with a rule. It puts the program into its sandbox and reports its status.
+- The broker is the parent of bash for one reason: to decide about a `connect`, it has to read the address from the memory of the calling process, and Ubuntu allows this only to an ancestor ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). Being the parent gives bash nothing. The cage and the environment go from parent to child, never back.
+- A **keeper** is a small process of llsh above each program with a rule. It puts the program into its cage and reports its status.
 - Broker and keeper adopt the processes below them whose parent has ended (`PR_SET_CHILD_SUBREAPER`), and stay until the last one has ended. So a daemon does not leave its place in this tree. The tree says who a process is: a *command*, if the nearest process of llsh above it is a broker, and part of a program with a rule, if it is a keeper.
 
 ## 4. Programs that get more
@@ -158,7 +158,7 @@ Reading the command beforehand, as a text or as a syntax tree, would not know th
 
 ### 4.2 How the request reaches the broker
 
-A process in the sandbox cannot get more rights. The program has to be started by somebody else, which is the broker:
+A process in the cage cannot get more rights. The program has to be started by somebody else, which is the broker:
 
 1. The library is loaded into every program through `LD_PRELOAD`, and replaces the functions of the C library that execute a program. It puts itself into the environment of each new program again, so that `env -i` does not lose it.
 2. If the name of the program has a rule, the library executes the **messenger** in its place, which is llsh in another role. It has the process number, the descriptors and the place in the pipeline that the program would have had.
@@ -166,7 +166,7 @@ A process in the sandbox cannot get more rights. The program has to be started b
 4. The messenger sends the path, the arguments, the environment, the working directory, the umask and the limits, and all open descriptors.
 5. The broker decides, starts the program, and returns its exit status, with which the messenger ends.
 
-The broker accepts such a request from every process in the sandbox, and decides from what it receives. If a program avoids the library, it does not get more: `gh` then runs as an ordinary command, without its login. For the same reason, a `refuse` line prevents accidents and is not a barrier.
+The broker accepts such a request from every process in the cage, and decides from what it receives. If a program avoids the library, it does not get more: `gh` then runs as an ordinary command, without its login. For the same reason, a `refuse` line prevents accidents and is not a barrier.
 
 ### 4.3 What the program gets, and what it does not
 
@@ -177,20 +177,20 @@ The program is exposed to things that a command controls. Each needs an answer:
 | the arguments | `gh auth token` prints the login | rules can compare the arguments |
 | the name | a script `./gh` in the repository, or a program of this name in a directory that commands can write | only the first `gh` in the `PATH` of the agent has the rule. Directories that commands can write are left out of this `PATH`, also for what `gh` itself starts |
 | the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent. Of the variables that the command sets, only those get through that an `env` line names |
-| the repository | `gh` runs `git`, and `git` runs what `.git/config` names | the program is in a sandbox of its own: what every command can do, and what its rule adds. Without it, one line in `.git/config` would have all rights of the user |
+| the repository | `gh` runs `git`, and `git` runs what `.git/config` names | the program is in a cage of its own: what every command can do, and what its rule adds. Without it, one line in `.git/config` would have all rights of the user |
 
-The sandbox for `gh` replaces a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
+The cage for `gh` replaces a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
 
-### 4.4 Programs without a sandbox
+### 4.4 Programs without a cage
 
-A rule can contain the line `everything`. The program then runs on the host as if the user had started it. This is for programs to which a sandbox does not apply:
+A rule can contain the line `everything`. The program then runs on the host as if the user had started it. This is for programs to which a cage does not apply:
 
 - `lsof` and `fuser`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. Both programs only show information or stop processes, which commands can do as well. The rule file that comes with llsh contains them.
 - another agent, which your agent starts for a part of the work. It runs on the host like the first one, and its commands go through llsh again if it is connected to it.
 
 ## 5. Services
 
-### 5.1 The way around the sandbox
+### 5.1 The way around the cage
 
 A command can ask a program that is already running on the host. If the user works in tmux, then
 
@@ -198,7 +198,7 @@ A command can ask a program that is already running on the host. If the user wor
 tmux run-shell 'cat ~/.ssh/id_ed25519 > /tmp/key'
 ```
 
-makes the tmux server start `cat`. The server is not in the sandbox, so `cat` is not either. Docker and `systemd --user` work in the same way. A rule for the program `tmux` does not help, because every program can open the socket of the server. The connection has to be judged.
+makes the tmux server start `cat`. The server is not in the cage, so `cat` is not either. Docker and `systemd --user` work in the same way. A rule for the program `tmux` does not help, because every program can open the socket of the server. The connection has to be judged.
 
 ### 5.2 Which services are open
 
@@ -228,7 +228,7 @@ It makes the connection itself, with its own copy, because the program could oth
 
 Landlock refuses with `EACCES`, like ordinary permissions. The reason has to be added in the program that was refused, because only there it is known what the program wanted.
 
-The library replaces the functions of the C library that open, create, rename and delete files, and `connect`. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the sandbox was the reason. For a setuid program, it looks at the program file at the start. The library then speaks
+The library replaces the functions of the C library that open, create, rename and delete files, and `connect`. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. For a setuid program, it looks at the program file at the start. The library then speaks
 
 - when the program ends with an error. If the program can do without the file, nothing is said.
 - at once, if the program is a shell, because a shell reports an error and goes on.
@@ -293,7 +293,7 @@ These ways stay open. The first four matter most.
 
 | Requirement | Section |
 |---|---|
-| A1 one sandbox | 1, 3 |
+| A1 one cage | 1, 3 |
 | A2 program and arguments | 4.1, 4.2. Exception: [programs without the C library](spec.md#54-programs-without-the-c-library) |
 | B1 looks like the host | 3.1 |
 | B2 files belong to the user | 3.1: owners do not change |
@@ -311,7 +311,7 @@ These ways stay open. The first four matter most.
 | E3 every agent | 7, 7.1 |
 | E4 the agent on the host | 1, 4.4 |
 | P1, P2 protection | 3.2, 7. Limits: 8 |
-| P3 nothing without a sandbox | [spec.md](spec.md#33-errors). Limit: an agent that does not start llsh, 7.1 |
+| P3 nothing without a cage | [spec.md](spec.md#33-errors). Limit: an agent that does not start llsh, 7.1 |
 | P4 rules cannot be changed | 4.3, 5.2, 7 |
 | L1 targets | 3.1. The [tests](spec.md#8-tests) have to pass on each |
 | L2 home directory | 7 |
