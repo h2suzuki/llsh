@@ -113,6 +113,7 @@ The agent needs no instructions about llsh.
 | [let one agent call another](#25-let-one-agent-call-another) | a rule |
 | [change the system](#26-change-the-system) | nothing. You do the step that needs `sudo` |
 | [keep the sandbox of Claude Code as well](#27-keep-the-sandbox-of-claude-code-as-well) | a rule, and other settings of Claude Code |
+| [run a program of your own outside the cage](#28-run-a-program-of-your-own-outside-the-cage) | a rule |
 
 All rules are lines in `~/.config/llsh.conf`.
 
@@ -173,11 +174,9 @@ Signing with ssh needs no rule.
 ```
 allow outside gh pr (checks|create|diff|list|view) ...
 allow outside gh (issue|repo|run) ...
-    allow read ~/.config/gh
-    allow env $GH_*
 ```
 
-The same is true if you want to add something: copy the lines for `gh` from [`defaults.conf`](../defaults.conf), and change them.
+What `gh` needs, its login, is taken over from the default. If you also push over https, add `allow outside gh auth git-credential ...`. To allow more than the default does, copy its lines for `gh` from [`defaults.conf`](../defaults.conf), and add yours.
 
 A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
 
@@ -278,6 +277,17 @@ Like the settings in section 1, these have not been tried with llsh itself yet. 
 - `gh` does not find its login in the sandbox, because the sandbox applies [the `Read` rules](#the-tools-of-the-agent-itself), too, and to every program. `excludedCommands` lets `gh` run with llsh alone. Its connections are then not limited, it cannot write to its `TMPDIR`, and whether the exception applies depends on how the command is written.
 - What the sandbox refuses, llsh does not explain. `Read-only file system` and `Connection blocked by network allowlist` come from the sandbox.
 - Files of root belong to `nobody` again, and a command does not reach a server that you have started, or that an earlier command has.
+
+### 2.8 Run a program of your own outside the cage
+
+*The agent shall deploy with your script, which needs a login.*
+
+```
+allow outside ~/bin/deploy (staging|test)
+    allow read ~/.config/deploy
+```
+
+The script and what it starts can then read this login. With `allow everything` in place of the second line, it runs without a cage. The script must not lie in a directory that commands can write: they could change it. If it does, the line has no effect, and `llsh --rules` says so.
 
 ## 3. When something is refused
 

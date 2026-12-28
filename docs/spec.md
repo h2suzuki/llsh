@@ -97,7 +97,7 @@ Both files are read for each call of llsh. An interactive shell keeps the rules 
 | `deny env $NAME...` | they do not get these variables. The names can be patterns |
 | `deny outside PROGRAM` | this program runs in their cage, although a default lets it run outside |
 
-Indented lines belong to the `allow outside` line above them. If several of these follow each other, the indented lines belong to all of them. Comments and empty lines do not count. An `allow outside` line to which no indented line belongs is an error. The indented lines are for the program:
+Indented lines belong to the `allow outside` line above them. If several of these follow each other, the indented lines belong to all of them. Comments and empty lines do not count. If no indented line belongs to an `allow outside` line of the rule file, the ones of the default for this program apply. If there is no default, this is an error. The indented lines are for the program:
 
 | Line | Meaning |
 |---|---|
@@ -107,7 +107,7 @@ Indented lines belong to the `allow outside` line above them. If several of thes
 | `allow env $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if they are withheld from commands. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
 | `allow everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `allow env` lines add what the command has set |
 
-A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
+A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name, such as `gh`, or a path that begins with `/` or `~/`, such as `~/bin/deploy`.
 
 A path that commands cannot read is called *closed*, and a variable that they do not get *withheld*.
 
@@ -119,7 +119,7 @@ A path that commands cannot read is called *closed*, and a variable that they do
 2. A line of the rule file wins over a default. What [section 3.4](#34-what-applies-without-a-line-of-the-user) opens or closes without a line counts as a default. `--add-dir` counts as a line of the rule file.
 3. Two lines of the same file for the same path are an error.
 
-For a program, the rule file replaces the defaults as a whole: if it contains an `allow outside` or `deny outside` line for `gh`, no default line for `gh` applies.
+For a program, the rule file replaces the defaults: if it contains an `allow outside` or `deny outside` line for `gh`, no default `allow outside` line for `gh` applies. `deny outside gh` next to an `allow outside` line for `gh` in the same file is an error.
 
 A line for a path, socket or program that does not exist has no effect, except for `allow write DIRECTORY/`, which creates the directory.
 
@@ -247,7 +247,7 @@ The network is that of the host. llsh refuses no host and no port.
 
 ### 5.1 Which program
 
-A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. So is the program itself with arguments that no `allow outside` line matches.
+A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. A rule for a path is for this file, however it is started. It has no effect if the file lies in a directory that commands can write. So is the program itself with arguments that no `allow outside` line matches.
 
 ### 5.2 What it can do
 
@@ -334,7 +334,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 |---|---|
 | **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
-| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for the home directory, and from a command. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
+| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for the home directory, and from a command. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |

@@ -314,7 +314,7 @@ llsh does not remember that a file was closed before its permissions changed. It
 
 The default rules let `ssh`, `gh` and a few programs that [look at processes](#44-programs-without-a-cage) run outside the cage of the commands. `ssh` and `gh` are treated alike. Both read a login that is closed to commands. They differ in two points. Some arguments of `gh` print the login, and the rule names the others. And `ssh` also writes in its directory, because it remembers new hosts there.
 
-If the rule file has a line for a program, the default for this program does not apply any more. So a user can name less for `gh`, or keep it in the cage with `deny outside gh`.
+If the rule file has a line for a program, the default for this program does not apply any more. So a user can name less for `gh`, or keep it in the cage with `deny outside gh`. Only what `gh` needs, its login, is taken over from the default, so that the user does not have to know it.
 
 **Why no argument can be forbidden.** There is no line that refuses certain arguments of a program. Such a line belongs to a list of what is dangerous, and this list is never complete: an alias or an extension of `gh` can print the login as well. An `allow outside` line names what is safe, and everything else gets nothing in addition. A gap then means that a program lacks its login, which is noticed, and not that the login is shown, which is not.
 
