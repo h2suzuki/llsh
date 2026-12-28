@@ -251,7 +251,7 @@ The program contains no names of tools, services or agents. What concerns a part
 
 **Why directories for programs are not writable.** The rules that come with llsh open the download directories of package managers, but not those for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
 
-**Why logins are hidden by name.** The alternative is to name what commands can read in the home directory, and to leave out the rest. Then a login that nobody has thought of is safe. But every tool that is installed in the home directory would need a line, and without it would fail. This is cause C again. llsh therefore names the logins. Environment variables are hidden by patterns such as `*_TOKEN`, which also cover unknown ones.
+**Why logins are hidden by name.** This is a choice with a price: a login that no line names can be read, and nobody notices. The alternative is to name what commands can read in the home directory, and to leave out the rest. A login that nobody has thought of is then safe. But every tool that is installed or configured in the home directory needs a line, and fails without it. llsh names the logins. Environment variables are hidden by patterns such as `*_TOKEN`, which also cover unknown ones. If they are set in `~/.bashrc` or `~/.profile`, this does not help: these files can be read.
 
 ### 7.1 How a command gets to llsh
 
