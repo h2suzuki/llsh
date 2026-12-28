@@ -136,7 +136,7 @@ llsh never starts a command outside the cage because of an error.
 |---|---|
 | below a `write` directory | everything |
 | a file in a `write` line | read it and change its content |
-| a hidden path | see names, sizes, times and owners, but no content |
+| a hidden path | see names, sizes, times and owners, but no content. It cannot overwrite, extend, rename or delete anything there either: a hidden path never lies below a `write` directory |
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 
