@@ -103,6 +103,7 @@ Then ask the agent to run `touch ~/llsh-test`. If the answer does not contain a 
 
 ## Documentation
 
+- [docs/requirements.md](docs/requirements.md): what llsh has to achieve
 - [docs/agents.md](docs/agents.md): use cases, and how to connect an agent
 - [docs/design.md](docs/design.md): the design, what it does not stop, and how it differs from bash
 - [docs/spec.md](docs/spec.md): the exact behaviour
