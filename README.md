@@ -4,17 +4,17 @@
 
 Claude Code, Codex and other agents run commands on your machine. Their built-in sandbox protects you from mistakes. But then the agent struggles with the sandbox: commands fail for reasons that it cannot see, it tries again and again, and in the end it asks you. llsh takes the place of this sandbox. It is a bash in a cage: a command shall either work as in bash, or say that your rules do not allow it.
 
-> **Status:** llsh is not implemented yet. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md), from which it will be written. The commands below show how it will be used.
+> **Status:** llsh is not implemented yet, and its design is not finished. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md). The design [says which requirements it does not meet](docs/design.md#10-how-the-requirements-are-met). The commands below show how llsh will be used.
 
 ## The problem, and what llsh does about it
 
 | Today | With llsh |
 |---|---|
-| `git worktree prune` works, but `git -C repo worktree prune` fails. Whether a command runs in the sandbox depends on how it is written | **One sandbox.** Every command runs in it, however it is written |
-| Files of root belong to `nobody`, `/tmp` cannot be written, the server on `localhost` cannot be reached. The agent takes this for the state of your machine | **Your machine, minus some rights.** Files, processes and the network are the real ones. Only certain rights are missing |
-| `gh` needs your login, so it has to run without the sandbox. The list of such programs grows and grows | **What a program needs, by name.** A rule gives `gh` your login, and no other command can read it |
-| `Permission denied`. Is it the sandbox, a wrong path, a broken installation? The agent guesses | **A refusal says so,** in one line, with the reason |
-| Settings, hooks and instructions for the agent, which go out of date with its next version | **One file with your rules,** for every agent. The agent needs no instructions |
+| `git worktree prune` works, but `git -C repo worktree prune` fails. Whether a command runs in the sandbox depends on how it is written | **The program decides, not the spelling.** Every command runs in the cage, however it is written. Only programs that you name get more |
+| Files of root belong to `nobody`, `/tmp` cannot be written, the server on `localhost` cannot be reached. The agent takes this for the state of your machine | **The host, minus some rights.** Files, processes and the network are the real ones. Only certain rights are missing |
+| `gh` needs your login, so it has to run without the sandbox. The list of such programs grows and grows | **What a program needs, and no more.** `gh` runs outside the cage of the commands and can use your login. Other commands cannot read the file with this login |
+| `Permission denied`. Is it the sandbox, a wrong path, a broken installation? The agent guesses | **A refusal says so.** One line names what was refused, and what to do |
+| Settings, hooks and instructions for the agent, which go out of date with its next version | **One file.** It contains your rules, for every agent. The agent needs no instructions |
 
 This is what a refusal looks like, here with rules that do not mention `~/.npm`. Without the last line, an agent believes npm, and starts to repair a directory that is not broken:
 
@@ -73,7 +73,7 @@ These are the rules that come with llsh. You change them in one file, [`~/.confi
 
 ## Install
 
-You need Linux 6.2 or later, for example Ubuntu 24.04 or 26.04, also in WSL 2, and a C compiler (`sudo apt install build-essential`).
+llsh is for Ubuntu 24.04 and 26.04 on x86-64, also in WSL 2. It needs Linux 6.2 or later, and a C compiler (`sudo apt install build-essential`). What has not been checked yet is in the [design](docs/design.md#10-how-the-requirements-are-met).
 
 ```sh
 git clone https://github.com/h2suzuki/llsh

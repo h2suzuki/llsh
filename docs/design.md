@@ -12,6 +12,7 @@ This document says how llsh is built, and why in this way. It answers the causes
 8. [What llsh does not stop](#8-what-llsh-does-not-stop)
 9. [Alternatives](#9-alternatives)
 10. [How the requirements are met](#10-how-the-requirements-are-met)
+11. [Conditions of the design](#11-conditions-of-the-design)
 
 ## 1. Overview
 
@@ -289,7 +290,7 @@ bash does not always read `BASH_ENV`. The [specification](spec.md#2-command-line
 
 ## 8. What llsh does not stop
 
-These ways stay open. The first four matter most.
+These ways stay open. How much each of them weighs, is in [section 10](#10-how-the-requirements-are-met).
 
 | A command can | because |
 |---|---|
@@ -328,30 +329,55 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 
 ## 10. How the requirements are met
 
-| Requirement | Section |
+**The design is not finished.** Three gaps are severe, and one severe gap is enough to say that the design has failed (R2). Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
+
+The weight is an estimate of the design. *Severe*: a cause A to E is still there in daily work, or a mistake does damage that the sandbox of today prevents. *Medium*: the requirement is not reached, but this needs a special case or an intention. *Light*: an inconvenience.
+
+| Requirement | State | Weight | Where, and what is missing |
+|---|---|---|---|
+| [Goal](requirements.md#2-the-goal): no damage by a mistake | **not met** | severe | a command can change permissions in the whole home directory, and stop every process of the user, see 8 |
+| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: `ss -p` with unusual options, `test -w`, a hidden variable, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
+| A1 only safe commands outside | met | | 3, 4. For `gh`, see C2 |
+| A2 program and arguments | partly | medium | 4.1, 4.2. Missing: `gh` started by a program [without the C library](spec.md#54-programs-without-the-c-library), for example one written in Go |
+| B1 the host can be examined and changed | met | | 3.1, 3.2 |
+| B2 no new trouble | partly | light | 3.1: owners do not change. Missing: ssh cannot remember a new host, and other [differences](spec.md#7-differences-from-bash) |
+| B3 no `sudo` | met | | 3.3 |
+| C1 precise rules | met | | 4.3, and the [syntax](spec.md#32-arguments) |
+| C2 `gh` | partly | medium | 2.2, 4.3. Missing: a command that is out for the login gets it through `gh`, see 8 |
+| C3 environment | met | | 4.3 |
+| C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. Datagrams. Both in 8 |
+| C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
+| C6 few rules, no special treatment | **not met** | severe | 7. The file that comes with llsh has 60 rule lines, 29 of them hide paths. A tool with a login of its own needs a line to hide it, and another one to use it. ssh needs lines for `~/.ssh` and for its agent, whose socket must not be in `/tmp`. A new subcommand of `gh` has to be added before it can use the login |
+| D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason. In a long output, it can stand far from the end |
+| E1 one file | met | | 7 |
+| E2 every agent, no MCP | open | medium | 7.1. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
+| E3 instead of the built-in sandbox | met | | 7.1 |
+| E4 the agent outside | met | | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent |
+| E5 other agents keep their limits | met | | 4.4 |
+| P1 logins out of reach | partly | medium | 3.2, 7. Missing: logins that no rule names, those below a `write` directory, and the one of `gh` (C2) |
+| P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
+| P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one |
+| L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows. Other processors than x86-64 are not considered |
+| L2 home directory | met | | 7 |
+| L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured |
+| L4 independent | met | | 7 |
+| L5 simple | open | medium | [Services](#5-services) make up most of the design. `prctl`, the address sanitizer and `SHLVL` have a treatment of their own. It is not shown that this cannot be simpler |
+| L6 a complete project | open | | the documents are there, the program is not |
+| R1, R2 release | open | | the [tests](spec.md#8-tests), and the lines above |
+
+## 11. Conditions of the design
+
+These are not requirements. The design has set them itself, and they can change if a requirement asks for it. Other choices are explained where they matter: [the broker above bash](#34-processes), [which services are open](#52-which-services-are-open), [the open network](#54-the-network), [programs without a cage](#44-programs-without-a-cage), and [logins that are hidden by name](#7-the-rule-file).
+
+| Condition | Reason |
 |---|---|
-| A1 one cage | 1, 3 |
-| A2 program and arguments | 4.1, 4.2. Exception: [programs without the C library](spec.md#54-programs-without-the-c-library) |
-| B1 looks like the host | 3.1 |
-| B2 files belong to the user | 3.1: owners do not change |
-| B3 from one command to the next | 3.1, 5.2; for `lsof`, 4.4 |
-| B4 no container | 9 |
-| B5 changes on the host, no `sudo` | 3.2, 3.3 |
-| C1 rules by name | 4 |
-| C2 `gh` | 2.2, 4.3. Limit: what `gh` gives away or starts, 8 |
-| C3 environment | 4.3 |
-| C4 services | 5 |
-| C5 ordinary tools without rules | git and compilers only need files. ssh uses the `ssh-agent` and never needs the key |
-| D1, D2 explanations | 6. Exception: files in programs without the C library |
-| E1 one file | 7 |
-| E2 no instructions | 1: the agent sees a bash |
-| E3 every agent | 7, 7.1 |
-| E4 the agent on the host | 1, 4.4 |
-| P1, P2 protection | 3.2, 7. Limits: 8 |
-| P3 nothing without a cage | [spec.md](spec.md#33-errors). Limit: an agent that does not start llsh, 7.1 |
-| P4 rules cannot be changed | 4.3, 5.2, 7 |
-| L1 targets | 3.1. The [tests](spec.md#8-tests) have to pass on each |
-| L2 home directory | 7 |
-| L3, L5 small and simple | 1: one program and one library in C, without other dependencies |
-| L4 independent | 7 |
-| R1, R2 release | [spec.md](spec.md#8-tests) |
+| The protection is for an agent that makes mistakes, or that follows a bad instruction without knowing it. It makes an attack harder, but does not promise to stop one that is written for llsh | the agent shares its files, the network and the user account with its user, and this leaves the ways of [section 8](#8-what-llsh-does-not-stop) open |
+| Commands write only where a rule names a place, and in `/dev`, `/proc` and `/dev/shm` | most damage by mistake is a wrong path |
+| Files, owners, processes and the network look as they do on the host | cause B |
+| What one command starts, the next one can use, find and stop | agents start a server in one command, and test it in the next |
+| If the cage cannot be set up, llsh starts nothing | a command would otherwise have all rights, and nobody would notice |
+| A command cannot change what a rule means. This concerns the rule file, llsh itself, and the programs and paths that a rule names | a rule that can be changed protects nothing |
+| The line about a refusal appears only if a program fails, or in a shell, and says only what is known | a wrong explanation makes the agent repeat its mistake |
+| The agent needs no instructions, no plugin and no hook | cause E |
+| llsh also takes the place of the sandbox of Codex and other agents | llsh would otherwise run inside this sandbox and inherit its problems, and two sets of rules are cause E |
+| No part of llsh has the rights of root | such a part would read files of the user, and would be one more target (P2). The maintainer has not asked for this condition. If a part with the rights of root closes a severe gap of [section 10](#10-how-the-requirements-are-met), it falls |

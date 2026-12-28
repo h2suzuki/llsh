@@ -266,7 +266,6 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking and deleting, in each kind of place, also through links, second mounts and `/proc/NUMBER/root` |
-
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |
 
-The release also needs the measurement that the [goal](requirements.md#2-the-goal) names.
+When llsh is complete, the measurement that the [goal](requirements.md#2-the-goal) names is made on WSL 2, where the failures were recorded.

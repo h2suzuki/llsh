@@ -44,7 +44,11 @@ There are five causes. They are called A to E in all documents of this repositor
 
 ### 1.3 What it costs
 
-Of 360 recorded commands, 19 failed with a symptom of the sandbox or of a hook against it. The number is not the main cost. One long episode, such as the worktree above, costs more than many short ones, and it is the user who has to notice it.
+Among 360 recorded commands, 19 failures show a symptom of the sandbox or of a hook. The sandbox itself refused one of them. Hooks refused 18: 13 because of the way in which the command was written, and 5 because of the place of a temporary file. At least four more failures of the sandbox were hidden behind exit status 0.
+
+The number is not the main cost. One long episode, such as the worktree above, costs more than many short ones, and it is the user who has to notice it.
+
+The numbers also show that another shell alone is not enough. Hooks, skills and instructions that exist only because of the old sandbox have to go when llsh comes. Their failures then do not become rarer; they are gone. Hooks with another purpose stay, and so do their refusals.
 
 ### 1.4 What was examined
 
@@ -59,9 +63,9 @@ For every command there are two cases, and no third:
 - it does what it does in bash, or
 - it is refused because of a rule of the user, and says so.
 
-The failures of section 1 are the third case. They do not have to become rarer. They have to become impossible. Where the kernel leaves a rest, the [specification](spec.md#7-differences-from-bash) lists it.
+The failures of section 1 are the third case. They do not have to become rarer. They have to become impossible. The [design](design.md#10-how-the-requirements-are-met) says where llsh does not reach this.
 
-This can be measured. The same tasks are given to the same agent with its own sandbox and with llsh. What counts is the number of failures, repetitions and requests to the user, and the tokens.
+When llsh is complete, this is measured: the same agent does the same tasks with its own sandbox and with llsh. What counts is the number of failures, repetitions and requests to the user, and the tokens.
 
 ## 3. Five principles
 
@@ -69,70 +73,69 @@ More instructions do not help, because instructions are cause E. The way out is 
 
 | Cause | Principle | Why the failure cannot occur |
 |---|---|---|
-| A. The spelling decides where a command runs | **One sandbox.** Every command runs in it, however it is written | there is no second place in which it could have run |
-| B. Inside, the machine looks different | **The host, minus some rights.** The sandbox takes rights away and changes nothing else | what the agent sees is true |
-| C. Programs that need more have to leave | **What a program needs, by name.** A rule gives one program what it needs, for example `gh` its login, and nobody else gets it | tools with a login work, and the list of commands on the host is gone |
+| A. The spelling decides where a command runs | **The program decides, not the spelling.** Commands run in the cage. A program leaves it only if a rule names it, and the rule looks at the program and its arguments when it is executed | two ways of writing the same command cannot end in two places |
+| B. Inside, the machine looks different | **The host, minus some rights.** The cage takes rights away and changes nothing else | what the agent sees is true |
+| C. A program that needs more can only leave as a whole | **What a program needs, and no more.** `gh` runs outside the cage of the commands and can use its login. It gets nothing else in addition, and no other command gets the login | leaving the cage no longer means to have all rights |
 | D. A refusal looks like an ordinary error | **A refusal says so.** One line names what was refused | the agent does not have to guess |
 | E. The rules are spread | **One file.** The rules belong to the user, are short, and are the same for every agent | nothing has to be explained to the agent, and nothing goes out of date |
 
 ## 4. Requirements
 
-### A. One sandbox
+These are the requirements of the maintainer. Conditions that the design has set itself are not among them; they are [listed there](design.md#11-conditions-of-the-design), with their reasons.
 
-- **A1.** Every command of the agent runs in the same sandbox. No way of writing it changes this.
-- **A2.** A rule for a program looks at the program and its arguments at the moment when it is executed, and never at the text of the command. Pipes, subshells, `$(...)`, variables, functions, scripts, and programs that start other programs make no difference.
+### A. The program decides
 
-### B. The host, minus some rights
+- **A1.** Commands run in the cage. Only safe commands run outside it, and only if a rule names them.
+- **A2.** The decision is made when a program is about to be executed, from the program and its arguments, and never from the text of the command. Pipes, subshells, `$(...)`, scripts, and programs that start other programs make no difference.
 
-- **B1.** Files, owners, processes and the network look as they do on the host.
-- **B2.** A file that a command creates belongs to the user. It can be read and deleted from inside and from outside.
-- **B3.** What one command starts, the next one can use, find and stop. The user can reach it, too. No traces of the sandbox appear in the user's directories.
-- **B4.** No container and no virtual machine. They would cut the agent off from the host, and examining and changing the host is part of its work.
-- **B5.** Commands can change what the user has named. What needs root, the agent asks the user to do. `sudo` does not work, and no rule can allow it.
+### B. The host stays the host
 
-### C. What a program needs, by name
+- **B1.** The agent can examine and change the host. A container or a virtual machine is no solution, because it would cut the agent off from the host.
+- **B2.** The cage brings no new trouble into the daily work. For example, a file that a command creates can be deleted from inside and from outside.
+- **B3.** `sudo` cannot be used, and no rule can allow it. What needs root, the agent asks the user to do.
 
-- **C1.** A rule names a program, if necessary with its arguments, and what it gets in addition. No other command gets it.
-- **C2.** `gh` works in this way. It can use its login, and no other command can read the login itself.
-- **C3.** Environment variables come into the sandbox freely. A variable that a command sets reaches a program with more rights only if the rule for this program names it. Nothing goes back to a parent process.
-- **C4.** Asking a service to do something is a way to get more, too. Commands cannot use services that work with the rights of the user, such as tmux, Docker or `systemd --user`, unless a rule names the service. Services that every user of the machine can use, and servers that commands have started themselves, are open.
-- **C5.** Ordinary tools need no rule. This includes git, ssh and compilers. A new version of a tool does not need a new rule.
+### C. What a program needs, and no more
+
+- **C1.** A rule names a program, with its arguments where this matters, and says what it gets. Arguments are compared one by one and with regular expressions, so that a rule is precise and still general.
+- **C2.** `gh` runs outside the cage of the commands. Its login is there as well, out of their reach.
+- **C3.** Environment variables may come into the cage. On the way out, to a program with more rights, only those pass that its rule names. Nothing goes back to a parent process.
+- **C4.** To ask a service for something is a way out, too. It is open only as far as a rule says. A service of the user has to see a command as somebody with fewer rights, and not as the user.
+- **C5.** Docker can be used in its rootless form. The ordinary one, whose service runs as root, is closed, and so are containers with the rights of root (`--privileged`).
+- **C6.** The rules are few. Git and ssh are not treated specially, and a new version of a tool does not need a new rule. A list that grows is a sign that the design is wrong.
 
 ### D. A refusal says so
 
-- **D1.** If a program fails after the sandbox has refused it something, one line says what was refused, why, and what to do.
-- **D2.** The line appears only then, and states only what is known.
+- **D1.** The error message is kind: it says what was refused, why, and what to do.
 
-### E. One file
+### E. One command for every agent
 
-- **E1.** All rules for commands are in one short file that belongs to the user.
-- **E2.** The agent needs no instructions, no plugin, no hook and no MCP server.
-- **E3.** Every agent that runs its commands through a shell can use llsh, in place of its own sandbox for commands. Nothing in the program is made for a particular agent.
-- **E4.** The agent itself runs on the host. Its own rules about what it may read and edit stay in force.
+- **E1.** All rules are in one file.
+- **E2.** Every agent can use llsh, and no part of it is made for a particular one. No MCP server is needed.
+- **E3.** The sandbox that is built into Claude Code is switched off, and llsh takes its place.
+- **E4.** The agent itself runs outside the cage. Its own rules against reading logins stay in force.
+- **E5.** Another agent that is called by a command may rely on its own limits. It does not have to be confined twice.
 
 ### Protection
 
-The protection is made for an agent that makes mistakes, or that follows a bad instruction without knowing it. It also makes an attack harder. It does not promise to stop an attack that is written for llsh: an agent that shares files, a network and a user account with its user leaves ways open. The [design](design.md#8-what-llsh-does-not-stop) lists them all.
-
-- **P1.** Commands write only below the directories that the rules name.
-- **P2.** Commands cannot read the logins, keys and tokens that the rules name. The rules that come with llsh name the usual ones.
-- **P3.** If the sandbox cannot be set up, llsh starts nothing.
-- **P4.** A command cannot change what a rule means. This concerns the rule file, llsh itself, and the programs and paths that a rule names.
+- **P1.** The logins of the user are out of the reach of commands.
+- **P2.** llsh does not open a new way to attack the machine.
+- **P3.** *Not settled:* a limit for the hosts to which a command can connect. The maintainer has proposed a way to do it, with a proxy (socat), and would have accepted a first stage without it. As there are no stages (R1), it belongs to the first release, unless the maintainer decides otherwise.
 
 ### The program
 
 - **L1.** It runs on Ubuntu 24.04 and 26.04, also in WSL 2.
-- **L2.** It installs into the home directory, `~/.local` and `~/.config`, without root rights.
-- **L3.** It is small, and starting a command takes no longer than anyone notices.
-- **L4.** It does not depend on the configuration of any user.
+- **L2.** By default, it installs into the home directory, `~/.local` and `~/.config`. Another place can be chosen.
+- **L3.** It is small and fast.
+- **L4.** It is a command of its own, and does not depend on the configuration of any user.
 - **L5.** It is as simple as these requirements allow. If a defect shows that a whole class of defects is possible, the design changes so that the class disappears. No exception is added.
+- **L6.** It is a complete open source project: a reader finds out what it is for, how to use it, how it is built and what it does.
 
 ### The release
 
-- **R1.** The first release is complete. There are no stages.
-- **R2.** Every known defect is repaired before the release. One severe defect means that the design has failed.
+- **R1.** The first release is the complete one. There are no stages.
+- **R2.** Every defect that is found is to be repaired, no matter how light it is. A single severe one means that the design has failed.
 
 ## 5. Not the task of llsh
 
-- **Services that let everybody in.** A service that executes anything for any user of the machine is open without llsh as well. Closing its entrance is the task of the service.
+- **Services that let everybody in.** A service that executes anything for anybody is open without llsh as well. Closing its entrance is the task of the service.
 - **Two agents in one working tree.** Keeping them apart is the task of the tool that starts them.
