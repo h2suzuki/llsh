@@ -1,5 +1,7 @@
 # Specification
 
+> This belongs to a design that is not finished. See [what is missing](design.md#what-is-missing).
+
 This document defines the behaviour of llsh. The [design](design.md) gives the reasons.
 
 ## Files
@@ -102,7 +104,7 @@ For a program outside, the rule set is built in the same way. The paths of its `
 | `connect` and `socketcall` of the 32-bit interface, and every call of the x32 interface | `ENOSYS` |
 | everything else | allowed |
 
-The filter is installed with `SECCOMP_FILTER_FLAG_NEW_LISTENER`, and with `SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV` where the kernel has it.
+The filter is installed with `SECCOMP_FILTER_FLAG_NEW_LISTENER` and `SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV`.
 
 ## Processes
 

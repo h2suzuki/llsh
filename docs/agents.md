@@ -1,5 +1,7 @@
 # Using llsh with a coding agent
 
+> This belongs to a design that is not finished. See [what is missing](design.md#what-is-missing).
+
 The first part goes through typical situations and says what you, the user, set up for each and what the agent sees. They are the same for every agent. The second part shows how to connect a particular agent.
 
 - [Work in a repository](#work-in-a-repository)
@@ -27,7 +29,7 @@ write ~/.npm
 **The agent sees** nothing special. It can read everything except the hidden files, and `git`, compilers and test runners work as in bash. If a tool writes to a place that is not allowed, the agent is told:
 
 ```
-llsh: refused: write /home/ann/.cargo/registry/index. Commands can write only below /home/ann/src /tmp /var/tmp /home/ann/.cache; ask the user if something else has to change.
+llsh: refused: write /home/ann/.cargo/registry/index. Commands can write only below /home/ann/src /tmp /var/tmp /home/ann/.cache /home/ann/.npm; ask the user if something else has to change.
 ```
 
 It asks you, you add `write ~/.cargo` to `/etc/llsh.conf`, and it repeats the command. Nothing has to be restarted.
@@ -38,7 +40,7 @@ It asks you, you add `write ~/.cargo` to `/etc/llsh.conf`, and it repeats the co
 
 Your ssh keys and your GitHub login are hidden. The two programs that need them, `ssh` and `gh`, run outside and find them there.
 
-**You set up** nothing. The shipped configuration contains:
+**You set up** nothing. The shipped configuration contains, among other lines:
 
 ```
 outside gh
@@ -57,10 +59,10 @@ $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
 llsh: refused: read /home/ann/.config/gh/hosts.yml. The user has hidden this, or it was replaced after this shell was started.
 $ gh auth token
-llsh: refused: gh auth token. /etc/llsh.conf:72 does not allow this; ask the user to do it.
+llsh: refused: gh auth token. /etc/llsh.conf:73 does not allow this; ask the user to do it.
 ```
 
-**Signing commits** with an ssh key works with an ssh agent and `outside ssh-keygen -Y sign`, with `connect $SSH_AUTH_SOCK` below it. GnuPG needs `outside gpg` with `write ~/.gnupg` and `connect ~/.gnupg`.
+**Signing commits** with an ssh key works with an ssh agent and `outside ssh-keygen -Y sign`, with `connect $SSH_AUTH_SOCK` below it. GnuPG needs `outside gpg` with `write ~/.gnupg` and a `connect` line for the socket that `gpgconf --list-dirs agent-socket` prints, usually below `/run/user`.
 
 **To limit what the agent does at GitHub,** add `refuse` lines, for example `refuse gh ... pr ... merge` or `refuse gh ... repo ... delete`. `gh api` can do the same in other ways. If the limit has to hold, log in with a token that has only the rights that you want to give.
 
@@ -98,7 +100,7 @@ outside systemctl --user (status|restart) web\.service
 
 With the first rule the agent can do everything that Docker can do, including mounts of your home directory. `pass *` gives Docker all variables that a command sets, as in `TAG=test docker compose up`.
 
-The second rule is narrow: one service and two actions. It has no `pass` line, so that a command cannot change what `systemctl` does. [docs/design.md](design.md#what-makes-a-rule-narrow) says what makes a rule narrow.
+The second rule is narrower: two actions, and one service that has to be named first. More services can follow in the same command, because arguments after the last expression are free. It has no `pass` line, so that a command cannot change what `systemctl` does. [docs/design.md](design.md#what-makes-a-rule-narrow) says what makes a rule narrow.
 
 Libraries that talk to Docker themselves, as some test frameworks do, run inside. For them, write `connect $XDG_RUNTIME_DIR/docker.sock` as a line of its own.
 
@@ -126,7 +128,7 @@ outside codex
 
 The second agent works under the same rules as all other commands, and can also use its login and write its state.
 
-**Switch the sandbox of the second agent off,** for example with `codex exec --sandbox danger-full-access`. Despite its name, this gives no access that llsh does not give. A sandbox that is built from mounts, as that of Codex, cannot be set up inside Landlock.
+**Switch the sandbox of the second agent off.** This is a choice of the present design, see [what is missing](design.md#what-is-missing). For example `codex exec --sandbox danger-full-access`. Despite its name, this gives no access that llsh does not give. A sandbox that is built from mounts, as that of Codex, cannot be set up inside Landlock.
 
 If the second agent starts `gh` or another program that has a rule, the rule applies as well.
 
@@ -139,6 +141,7 @@ If the second agent starts `gh` or another program that has a rule, the rule app
 ```
 $ sudo cp app.service /etc/systemd/system/
 sudo: The "no new privileges" flag is set, which prevents sudo from running as root.
+sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.
 llsh: refused: root rights. This program is installed to run as root, and no command can do that here; ask the user to run it.
 ```
 
@@ -149,7 +152,7 @@ It prepares the change and says what has to be done, and you do it in your own t
 *A command fails, and you or the agent want to know whether bash would do the same. Or you have changed a rule and want to test it.*
 
 - `llsh --explain gh pr list` says whether the program would run inside or outside, or be refused, and by which line.
-- `llsh --rules` lists what is in force. Both work inside the sandbox, too.
+- `llsh --rules` lists what is in force. Both have to work inside the sandbox, too.
 - Start `llsh` in your terminal. You get an interactive bash under the same rules.
 - Some refusals get no explanation: in programs that do not use the C library, for example those written in Go, and when the shell itself is refused a file and goes on, as in `echo x >> ~/.bashrc; echo done`. The error then says `permission denied` with the path, which you can compare with the rules.
 

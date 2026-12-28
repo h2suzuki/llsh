@@ -15,16 +15,16 @@ llsh: refused: write /home/ann/.npm. Commands can write only below /home/ann/src
 
 Without the last line, an agent believes npm and starts to repair a directory that is not broken.
 
-> **Status:** llsh is specified, but not implemented yet. The first release will do everything that is described here.
+> **Status:** llsh is not implemented yet, and its design is not finished: it does not meet all [requirements](docs/requirements.md). [What is missing](docs/design.md#what-is-missing) lists the points. The design has to be revised before it is implemented.
 
 ## Why
 
 A coding agent that works in a sandbox spends much of its effort on the sandbox. Two things cause this.
 
-- **The same command sometimes works and sometimes fails.** Many sandboxes have a list of commands that run outside, and compare it with the text of the command. `gh pr list` may match, while `gh pr list | head`, `cd app && gh pr list` and `echo "$(gh pr list)"` do not.
+- **The same command sometimes works and sometimes fails.** The sandbox of Claude Code, for example, has a list of commands that run outside, and compares it with the text of the command. `gh pr list` matches, while `gh pr list | head`, `FOO=1 gh pr list` and `echo "$(gh pr list)"` do not.
 - **A refusal looks like an ordinary error.** `Permission denied` does not say who denied it. The agent looks for the reason in the wrong place, tries again, and in the end asks the user to do it.
 
-llsh decides at the moment when a program is started. By then bash has resolved pipes, subshells, `$(...)`, variables and quotes, and what is left is the program with its list of arguments. All the commands above start `gh` with the arguments `pr` and `list`, so all of them have the same result. So has a script, a Makefile or a Python program that starts it.
+llsh decides at the moment when a program is started. By then bash has resolved pipes, subshells, `$(...)`, variables and quotes, and what is left is the program with its list of arguments. All the commands above start `gh` with the arguments `pr` and `list`, so all of them have the same result. So has a script, a Makefile or a Python program that starts it. [Exceptions](docs/design.md#what-is-missing) are programs that llsh cannot reach with its library.
 
 ## What a command can do
 
@@ -45,7 +45,7 @@ llsh decides at the moment when a program is started. By then bash has resolved 
 
 ## How it works
 
-`llsh` takes the same arguments as bash. It starts bash in the sandbox and stays behind as its *broker*:
+`llsh` takes the same arguments as bash. It starts bash in the sandbox, and a second process, the *broker*, that stays outside:
 
 ```
 gh pr list | head -3
@@ -56,7 +56,7 @@ agent ─► llsh ─► bash ──┬─► gh pr list ──► broker: rule 
                         └─► head -3   inside  ◄────┘
 ```
 
-The sandbox applies to bash and to everything that bash starts. The kernel enforces it, and no command can leave it. `gh` is outside, because the broker starts it and not bash. The broker also connects commands to the services that they may use. It ends with the last command. There is no daemon, no container and no program with special rights.
+The sandbox applies to bash and to everything that bash starts. The kernel enforces it, and no command can leave it. `gh` is outside, because the broker starts it and not bash. The broker also connects commands to the services that they may use. It ends when the last program of the command has ended. There is no daemon, no container and no program with special rights.
 
 `gh` in turn runs `git`, which runs programs that the repository names. Therefore the broker gives `gh` a sandbox of its own: with the same rules, and with what you have listed below `outside gh`.
 
@@ -64,7 +64,7 @@ The sandbox applies to bash and to everything that bash starts. The kernel enfor
 
 ## Requirements
 
-- Linux 6.2 or later with Landlock, on x86-64 or arm64. Ubuntu 24.04 and 26.04 have it, also on WSL 2.
+- Linux 6.2 or later with Landlock, on x86-64 or arm64. The targets are Ubuntu 24.04 and 26.04, also on WSL 2.
 - bash, and a C compiler for building
 
 ## Installation

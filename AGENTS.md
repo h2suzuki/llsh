@@ -1,6 +1,6 @@
 # For agents that work on this repository
 
-[docs/requirements.md](docs/requirements.md) says what llsh has to achieve. Read it first. [docs/spec.md](docs/spec.md) says what to build, and [docs/design.md](docs/design.md) why.
+[docs/requirements.md](docs/requirements.md) says what llsh has to achieve. Read it first. [docs/design.md](docs/design.md) is the present design with its reasons, and [docs/spec.md](docs/spec.md) its exact behaviour. The design is not finished: [what is missing](docs/design.md#what-is-missing) has to be solved before anything is implemented.
 
 - **Check every proposal against all requirements,** not only against the latest question or finding. A proposal that misses one is not ready to be shown.
 - **A condition that is not in the requirements is a choice of the design.** Change it yourself, with the reason. Do not present it as a requirement, and do not ask the maintainer to give it up.

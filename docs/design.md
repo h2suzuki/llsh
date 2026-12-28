@@ -2,6 +2,35 @@
 
 This document explains how llsh works and why it is built this way. The exact behaviour is in the [specification](spec.md).
 
+## What is missing
+
+This design does not meet all [requirements](requirements.md) yet. It has to be revised before it is implemented.
+
+| Requirement | What is missing |
+|---|---|
+| 1 | With the configuration as shipped, `npm`, `cargo` and `go` fail at first, because their download directories are not writable until the user adds a line. |
+| 2 | Services of the system are closed as well. Programs that ask them, such as `systemctl status`, are expected to fail. This would be worse than in the sandbox of Claude Code if that one leaves unix sockets open. |
+| 3, 7 | A program that is started without the library runs inside, although a rule names it: after `env -i`, from a statically linked shell, or from a Go program. So the way of starting still matters. |
+| 4 | `lsof`, `fuser` and similar programs cannot look into processes that an earlier command has left. |
+| 7 | A rule cannot say that no further arguments may follow: `restart web\.service` also allows `restart web.service other.service`. `...` matches too much: `refuse gh ... auth ... token` also refuses `gh search issues auth token`. |
+| 8 | A service that is allowed sees the user, not a restricted user. Services that listen on a network port are open without a rule, also on `localhost`. |
+| 9 | Every command can get the login of `gh` through `gh auth git-credential`. |
+| 11 | Codex runs in llsh with its own sandbox switched off. According to the requirements, an agent runs on the host, and a program with a sandbox of its own can be left to it. |
+| 12 | Nothing limits the servers in the network that a command can reach. |
+| 13 | The settings for Gemini CLI, opencode and Codex CLI in [agents.md](agents.md#connecting-an-agent) have not been tried. There is no example for an agent that starts Claude Code, or for `agy`. |
+| 16 | WSL 2, Ubuntu 26.04 and arm64 have not been tried, nor programs that are installed as snaps, such as Firefox and Chromium on Ubuntu. Snaps need mounts and setuid programs and are expected not to start. |
+| 19 | The lists of hidden files and of refused arguments grow with the tools, and `ssh` needs a rule. |
+| [means](requirements.md#about-the-means) | The broker is the parent of bash, not a process beside it. [The reason](#why-the-broker-is-above-bash) is the way in which services are closed. It falls away if they are closed in another way. |
+
+The specification does not say yet
+
+- how a program outside connects to a server that it has started itself. By the definition of *inside*, it cannot
+- what happens to `connect` on a datagram socket, as `syslog()` and `logger` use it
+- how `llsh --rules` and `llsh --explain` work inside the sandbox, where `llsh` becomes bash, and how llsh recognizes that it is there
+- how the broker knows whether a `connect` came through the C library
+- what happens if the kernel module `unix_diag` is not available. In the kernels of WSL 2 it is a module
+- whether a program outside can have a `write` line for a directory that contains hidden files, as `write ~/.gnupg` does
+
 ## Principles
 
 1. **What runs outside is written down, and nothing else gets out.** The configuration names the programs that run outside and the services that commands may use. Whatever it does not name stays inside.
@@ -56,7 +85,7 @@ agent ─► llsh ─► broker ─► bash ─► gh (messenger) ┄┄► brok
         waits    outside   └────── inside ──────┘                outside
 ```
 
-To start programs outside, the broker could just as well stand beside bash. It has to be above bash because of the services: before it can decide about a `connect`, it has to read the address from the memory of the calling process and to take its socket. Linux allows this only to an ancestor of the process, if `ptrace_scope` is 1 as on Ubuntu ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)).
+To start programs outside, the broker could just as well stand beside bash. It has to be above bash because of the services: before it can decide about a `connect`, it has to read the address from the memory of the calling process and to take its socket. Both need the permission to trace the process ([ptrace(2)](https://man7.org/linux/man-pages/man2/ptrace.2.html)), and Linux gives it only to an ancestor, if `ptrace_scope` is 1 as on Ubuntu ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)).
 
 llsh and the broker are two processes because they end at different times. The agent waits for llsh, so llsh ends with bash. A server that the command has left in the background still needs an ancestor that answers its `connect`, so the broker stays.
 
@@ -118,7 +147,7 @@ The usual remedy is a list of dangerous options, variables and settings for each
 - Other commands cannot connect to a server that it starts, or look into its memory.
 - If a command line sets a variable that is not handed over, as in `FOO=1 gh pr list`, llsh says so.
 
-The rest depends on the program. `systemctl --user restart web.service` does what its arguments say, so a rule for it grants only this. `gh`, `git`, `docker` and agents run what the repository or the arguments name, so everything below their rule is within reach of a command that is after it.
+The rest depends on the program. `systemctl` does what its arguments say, so a rule for it grants only this, but also everything that further arguments add. `gh`, `git`, `docker` and agents run what the repository or the arguments name, so everything below their rule is within reach of a command that is after it.
 
 ## Services
 
@@ -187,7 +216,7 @@ This keeps credentials out of the ordinary work of an agent: it does not come ac
 | do whatever an allowed service does for it. Docker mounts every file of the user | a service does not know the sandbox. Members of the group `docker` are root on the machine in effect; use rootless Docker |
 | write something that runs without llsh later: a Makefile, a git hook, the settings of an agent, such as hooks in `.claude/settings.json`, a tool in `~/.cache` or `~/.cargo/bin` | a workplace consists of files that somebody runs. Protecting two or three of them breaks git, and leaves the others |
 | send what it can read, and use services that listen on a network port, also on `localhost` | the network is not filtered |
-| exchange datagrams with a unix socket, for example with the system log | only connections are checked |
+| send datagrams to a unix socket with `sendto` | only `connect` is checked |
 | change permissions and times of the user's files everywhere, and see their names and sizes | Landlock does not cover `chmod`, `utime` and `stat` |
 | send signals to processes of the user | stopping a server that an earlier command has started needs this |
 | read a credential that is not in the configuration | a list can only name what is known. Look through it once |
@@ -203,6 +232,8 @@ This keeps credentials out of the ordinary work of an agent: it does not come ac
 | `test -w` says that a file can be written although it cannot | Landlock does not take part in `access` |
 | `io_uring` is not available, and 32-bit programs cannot connect | both would go around the check of connections |
 | a server sees the broker as the process that has connected | the broker makes the connection |
+| a program that installs a seccomp filter with a listener of its own fails with `Device or resource busy` | the kernel allows one listener, and llsh has it |
+| a program that has made itself unreadable for others (`PR_SET_DUMPABLE`) cannot connect | the broker cannot read the address |
 | the broker remains while processes of the command run in the background | they may start programs or connect later |
 | on WSL, Windows programs do not start, such as `clip.exe` or `code` | they are started by a service outside. A `connect` line for `/run/WSL` opens it, and then a command can do everything that a Windows program of the user can |
 | `LD_PRELOAD`, `LLSH`, `LLSH_PROGRAMS` and `ASAN_OPTIONS` are set | the library needs the first three. A program that is built with GCC's AddressSanitizer does not start behind a preloaded library unless `ASAN_OPTIONS` contains `verify_asan_link_order=0`. If a build sets this variable itself, add the option there, or `unset LD_PRELOAD`, which switches explanations and programs outside off |
