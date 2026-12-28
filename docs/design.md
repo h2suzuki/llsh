@@ -306,7 +306,9 @@ The work is where llsh is started. So commands can write there without a rule: i
 
 **The permissions say what is private.** A tool that keeps a login in a file closes this file to other users. llsh takes this as its mark: what is closed to other users among the hidden files of the home directory, commands cannot read either, unless a line says so. A login of a tool that llsh does not know is then closed as well. This also closes a few files that contain no login. If a command needs one, the refusal says so, and names the line for the rule file.
 
-This needs permissions that mean something. A user whose umask is 027 or 077 closes every file to others, also the programs in `~/.nvm`, and has to open such directories with `allow read` lines. And commands can change the permissions of a file where they can write. Below an `allow write` line, a closed file is therefore safe from a mistake, but not from an intention. A `deny read` line for the whole directory holds in every case.
+This needs permissions that mean something. If the umask of the user is 027 or 077, every file is closed to others, also `~/.gitconfig` and the programs in `~/.nvm`. The mark then says nothing, and llsh does not use it. The usual logins are still closed by their names, and the user can add others.
+
+And commands can change the permissions of a file where they can write. Below an `allow write` line, a closed file is therefore safe from a mistake, but not from an intention. A `deny read` line for the whole directory holds in every case.
 
 **The usual logins are named in addition.** Permissions alone have two gaps. A file such as `~/.netrc` is often written by hand, and stays open to everybody. And a user who sees that a file cannot be read may change its permissions, which opens it to commands, and to the other users of the machine. The default rules therefore name the usual places. This list does not have to be complete, because it is the second layer.
 
@@ -355,7 +357,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | send what it can read to any server, and use every service on a network port | llsh does not limit the [network](#54-the-network) |
 | see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
-| read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
+| read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are. With a umask of 027 or 077, also in the hidden ones | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
 | read a login in a repository or in `~/.cache`, such as `.env` or `~/.cache/huggingface/token` | commands work there, and nothing can be left out, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile, or has a repository such as `~/bin`, and an agent works in it. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh | see [above](#75-how-a-command-gets-to-llsh) |
@@ -402,7 +404,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | medium | 4.1, 4.2. Missing: `gh` or `ssh` started by a program [without the C library](spec.md#54-programs-without-the-c-library), for example one written in Go |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
-| B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule. A umask of 027 or 077 needs several. And other [differences](spec.md#7-differences-from-bash) |
+| B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule. And other [differences](spec.md#7-differences-from-bash) |
 | B3 no `sudo` | met | | 3.3 |
 | C1 precise rules | met | | 4.3, and the [syntax](spec.md#32-arguments) |
 | C2 `gh` | partly | medium | 2.2, 4.3. Missing: a command that is out for the login gets it through `gh`, see 8 |
