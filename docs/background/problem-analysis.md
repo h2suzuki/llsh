@@ -26,7 +26,7 @@ The conclusion is a principle: **do not teach the rules to the agent. Build a pl
 2. **The place depends on the text of the command.** With `git *` excluded, `git status`, `LANG=C git status` and `git status 2>&1` run on the host. `FOO=1 git status`, `git -C dir status`, `git status | head`, `git status; echo` and `$(git status)` run inside. Of 24 ways to write the same `git config` command, 13 worked in the tested versions up to 2.1.275, and 4 in those from 2.1.300 on.
 3. **A failure does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, `could not lock config file: File exists`, or a 403 of a proxy. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox.
 4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `~/.cache` cannot be written, and `$TMPDIR` is another directory. A server that a command has started cannot be reached from the browser of the user. Empty files appear in the repository, and each session examines them again.
-5. **The work does not fit the sandbox.** Setting up a machine means writing to `/etc` and `/usr/local`, which is impossible inside. The list of excluded commands grows as a result.
+5. **The sandbox cuts the agent off from the host.** Work on a machine needs its tools, services and settings. To reach them, thirteen commands had to be excluded, and each of them brings causes 1 and 2 with it.
 
 ### What makes it worse
 
@@ -54,7 +54,7 @@ Of the 360 recorded commands, 19 failed visibly. 18 of these were refused by hoo
 
 ## Do the requirements answer the causes?
 
-Eleven causes are answered by a requirement, two lie outside this repository, and one is open.
+Twelve causes are answered by a requirement, and two lie outside this repository.
 
 | Cause | Requirement | |
 |---|---|---|
@@ -62,7 +62,7 @@ Eleven causes are answered by a requirement, two lie outside this repository, an
 | 2 text decides | 6, 7 | answered |
 | 3 failure without a cause | 5 | answered. This cause says what *helpful* means: a message names the refusal, and does not blame the sandbox for other errors |
 | 4 different world | 4 | answered |
-| 5 work that does not fit | 2, 10 | **open.** The agent has to be able to change the host, and cannot use `sudo`. How a change is installed that needs root rights is one of the [open points](../requirements.md#open) |
+| 5 cut off from the host | 2, 6, 15 | answered |
 | 6 rules change | 6, 12 | answered: the rules belong to llsh and not to the agent |
 | 7 several judges | – | outside: these hooks belong to the configuration of the user |
 | 8 piled up corrections | 12 | outside, except for the instructions of the agent about its own sandbox |
@@ -75,13 +75,8 @@ Eleven causes are answered by a requirement, two lie outside this repository, an
 
 Requirement 1, no failures and no retries, therefore needs two things: llsh, and the removal of the hooks and instructions that exist only because of the old sandbox (causes 7 and 8).
 
-In the other direction, requirements 8 to 11 and 14 are about safety, and 13 and 15 to 25 about the program and the project. They do not follow from a cause.
+In the other direction, requirements 8 to 11 and 14 are about safety, and 13 and 16 to 25 about the program and the project. They do not follow from a cause.
 
-### Answers of the analysis that the requirements rule out
+## A danger of another shell
 
-- **`sudo install` as a command that is checked and then allowed** (for cause 5). Requirement 10 excludes `sudo`.
-- **Checks that know git,** such as a list of its dangerous options. Requirement 19 excludes special treatment.
-
-### Found by the analysis, and not named by a requirement
-
-- **An agent can fall back to another shell without a word.** Claude Code ignores its shell setting if the file cannot be used. With its own sandbox switched off, commands then run without any limits.
+Claude Code ignores its shell setting without a word if the file cannot be used, and takes another shell. With its own sandbox switched off, commands then run without any limits. llsh has to make sure that this is noticed.
