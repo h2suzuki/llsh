@@ -319,7 +319,6 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | `fuser -k` for a server of an earlier command | does not find it, and a line says that no rule matches. `lsof -t` and `kill` stop it |
 | a program that needs a system call newer than llsh | `Function not implemented` |
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
-| `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
 | `ssh-add`, `ssh-keygen` without `-Y`, and programs that log in with the keys without starting `ssh` | cannot read `~/.ssh` or reach the `ssh-agent` |
 | `git worktree add ../new`, `git clone` beside the repository, and `git -C ../other commit` | refused, because only the repository in which llsh is started is writable. An `allow write` line or `--add-dir` for the directory above is needed |
 | a file of an `allow write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
