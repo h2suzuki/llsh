@@ -26,7 +26,7 @@ The conclusion is a principle: **do not teach the rules to the agent. Build a pl
 2. **The place depends on the text of the command.** With `git *` excluded, `git status`, `LANG=C git status` and `git status 2>&1` run on the host. `FOO=1 git status`, `git -C dir status`, `git status | head`, `git status; echo` and `$(git status)` run inside. Of 24 ways to write the same `git config` command, 13 worked in the tested versions up to 2.1.275, and 4 in those from 2.1.300 on.
 3. **A failure does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, `could not lock config file: File exists`, or a 403 of a proxy. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox.
 4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `~/.cache` cannot be written, and `$TMPDIR` is another directory. A server that a command has started cannot be reached from the browser of the user. Empty files appear in the repository, and each session examines them again.
-5. **The sandbox cuts the agent off from the host.** Work on a machine needs its tools, services and settings. To reach them, thirteen commands had to be excluded, and each of them brings causes 1 and 2 with it.
+5. **Some commands cannot work inside.** The sandbox withholds login data and the processes of the host, and it limits the network. Commands that need one of these, such as `git push` and `gh`, were therefore listed by name to run on the host. The list grew from 5 to 13 entries between June and September 2026. Causes 1 and 2 apply to every command on it.
 
 ### What makes it worse
 
@@ -62,7 +62,7 @@ Twelve causes are answered by a requirement, and two lie outside this repository
 | 2 text decides | 6, 7 | answered |
 | 3 failure without a cause | 5 | answered. This cause says what *helpful* means: a message names the refusal, and does not blame the sandbox for other errors |
 | 4 different world | 4 | answered |
-| 5 cut off from the host | 2, 6, 15 | answered |
+| 5 commands that cannot work inside | 6, 7 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
 | 6 rules change | 6, 12 | answered: the rules belong to llsh and not to the agent |
 | 7 several judges | – | outside: these hooks belong to the configuration of the user |
 | 8 piled up corrections | 12 | outside, except for the instructions of the agent about its own sandbox |
@@ -75,7 +75,7 @@ Twelve causes are answered by a requirement, and two lie outside this repository
 
 Requirement 1, no failures and no retries, therefore needs two things: llsh, and the removal of the hooks and instructions that exist only because of the old sandbox (causes 7 and 8).
 
-In the other direction, requirements 8 to 11 and 14 are about safety, and 13 and 16 to 25 about the program and the project. They do not follow from a cause.
+In the other direction, requirements 8 to 11 and 14 are about safety, and 13 and 16 to 25 about the program and the project. They do not follow from a cause. Requirements 2 and 15 limit the answer: in a container or a virtual machine, the agent could no longer examine and change the host.
 
 ## A danger of another shell
 
