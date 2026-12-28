@@ -8,7 +8,7 @@ The analysis was made in December 2026 for one user of Claude Code, with its bui
 
 | Source | Limits |
 |---|---|
-| the commits of that repository that concern the sandbox, among 2,457, and its settings and hooks | |
+| the commits of that repository that concern the sandbox, among about 2,460, and its settings and hooks | |
 | [Issue 9](https://github.com/h2suzuki/terminal-configs/issues/9) of that repository, which measures for many ways of writing a command where it runs | Claude Code 2.1.280 |
 | the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) of Claude Code up to 2.1.353 and its [documentation](https://code.claude.com/docs/en/sandboxing) | |
 | test runs of nine versions from 2.1.200 to 2.1.357 | in a container, with the sandbox settings of the repository but without its hooks, and with a program in place of the model |
@@ -25,10 +25,10 @@ The conclusion is a principle: **do not teach the rules to the agent. Build a pl
 
 ### Why commands fail
 
-1. **The place is invisible.** Neither the result of a command nor the input of a hook says whether it ran inside or on the host. Agents and hooks infer it from symptoms. (Since 2.1.327, one case is reported: an excluded command that has stayed inside.)
+1. **The place is invisible.** Neither the result of a command nor the input of a hook says whether it ran inside or on the host. Agents and hooks infer it from symptoms. (Since 2.1.327, one case is reported: an excluded command that has stayed inside because its permission check relied on the sandbox.)
 2. **The place depends on the text of the command.** Since 2.1.277, every part of a call has to match the list. With `git *` excluded, 2.1.280 runs `git ...`, `LANG=C git ...` and `git ... 2>&1` on the host, but `FOO=1 git ...`, `git -C dir ...`, `git ... | head`, `git ...; echo` and `$(git ...)` inside. Of 24 ways to write the same `git config` command, 13 worked in the tested versions up to 2.1.275, and 4 in those from 2.1.300 on.
-3. **A failure often does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, or `could not lock config file: File exists`. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox. Newer versions name the sandbox in some cases: for a refused connection to the network since 2.1.224, and in 2.1.357 for the lock of the git configuration. They do not if the exit status is 0, or for `Read-only file system`.
-4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `/tmp` and `~/.cache` cannot be written, and `$TMPDIR` has another value inside than on the host. A server that a command has started cannot be reached from the browser of the user. Empty files appeared in the repository, and each session examined them again.
+3. **A failure often does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, or `could not lock config file: File exists`. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox. Newer versions name the sandbox in some cases: for a refused connection to the network since 2.1.224, and in 2.1.357 for the lock of the git configuration. In 2.1.357, the note on the lock is missing if the exit status is 0, and `Read-only file system` gets no note.
+4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `/tmp` and `~/.cache` cannot be written, and `$TMPDIR` had another value inside than on the host, where it was empty in the versions before 2.1.277. A server that a command has started cannot be reached from the browser of the user. Empty files appeared in the repository, and each session examined them again.
 5. **Some commands cannot work inside.** The sandbox withholds login data and the processes of the host, limits the network, and makes most of the file system read-only. Commands that need one of these were therefore listed by name to run on the host: `git`, `gh`, `docker` and others for login data and the network, one for the processes, two for a directory that is read-only inside. The list grew from 5 entries in June 2026 to 15 in December. For three entries no reason is recorded, and one was added because the program has a sandbox of its own. Causes 1 and 2 apply to every command on the list.
 
 ### What makes it worse
@@ -39,11 +39,11 @@ The conclusion is a principle: **do not teach the rules to the agent. Build a pl
 
 ### Why the agent does not stop
 
-These three explain what was seen, but were not measured. Most failures in the records were short: of 24, those of the investigation included, 17 were solved, usually with the next command. What costs is the case in which this does not happen.
+These three explain what was seen, but were not measured. Many failures in the records were short: after 17 of 24, those of the investigation included, a command of the same program succeeded within the next 15, in 9 cases the very next one. What costs is the case in which this does not happen.
 
 9. **Lessons do not reach the moment of the mistake.** A session, a subagent or a compacted conversation starts without what was learned before. The user has notes that are shown again, but only at certain moments. In the example below, the agent read them and failed all the same.
 10. **There is no rule to find.** The same program with the same arguments succeeds and fails, and the reason is invisible.
-11. **Common ways of writing are among those that fail.** Of all 402 recorded commands, those of the investigation included, 48% contain a pipe, and 39% begin with a variable.
+11. **Common ways of writing are among those that fail.** Of all 402 recorded commands, those of the investigation included, about 48% contain a pipe, and about 39% set a variable at the start of the command or of one of its parts (counted by a pattern, which also finds a few other cases).
 
 ### What an investigation of the problem showed
 
@@ -53,7 +53,7 @@ These three explain what was seen, but were not measured. Most failures in the r
 
 ## An example
 
-The agent that investigated this on WSL 2 ran into it. It failed twice to create a worktree, read the correct way in the settings and hooks of the user, failed again, and decided to hand the task to the user. This took about three minutes and 31 calls of the model. The work then stopped for five and a half hours. When the user had pointed out the mistake, it needed 16 seconds.
+The agent that investigated this on WSL 2 ran into it. It failed twice to create a worktree, read the correct way in the settings and hooks of the user, failed again, and decided to hand the task to the user. This took about three minutes and 31 calls of the model. It went on with other parts of the work, sent its request 25 minutes later, and then waited for five and a half hours. When the user had pointed out the mistake, it needed 16 seconds.
 
 ## What it costs
 
@@ -69,10 +69,10 @@ A requirement answers eleven causes. The other three, 7, 8 and 12, lie wholly or
 | 2 text decides | 3, 6, 7 | answered |
 | 3 failure without a cause | 5 | answered. For the design this means: a message names what the sandbox has refused, and does not blame it for other errors |
 | 4 different world | 3, 4 | answered |
-| 5 commands that cannot work inside | 6, 7, 8, 9 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
+| 5 commands that cannot work inside | 6, 7, 8, 9, 19 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
 | 6 rules change | 6, 12, 19 | answered: the rules belong to llsh and not to the agent |
 | 7 several judges | 6, 7, 12 | the sandbox: answered. The hooks belong to the configuration of the user, and the automatic mode to the agent. Both remain |
-| 8 piled up corrections | 12 | the instructions of the agent about its own sandbox: answered. The hooks, skills and notes belong to the configuration of the user |
+| 8 piled up corrections | 12, 22 | the instructions of the agent about its own sandbox: answered. The hooks, skills and notes belong to the configuration of the user |
 | 9 lessons come too late | 3 | answered as far as the sandbox is concerned: there is nothing to remember |
 | 10 no rule to find | 3, 7 | answered |
 | 11 common ways of writing | 3, 7 | answered |
@@ -82,7 +82,7 @@ A requirement answers eleven causes. The other three, 7, 8 and 12, lie wholly or
 
 Requirement 1, no failures and no retries, therefore needs two things: llsh, and the removal of the hooks and instructions that exist only because of the old sandbox.
 
-Requirements 2 and 15 limit the answer: in a container or a virtual machine, the agent could no longer examine and change the host. The remaining ones, 10, 11, 13, 14, 16 to 18 and 20 to 25, are about safety, the program and the project, and do not follow from a cause.
+Requirements 2 and 15 limit the answer: in a container or a virtual machine, the agent could no longer examine and change the host. The remaining ones, 10, 11, 13, 14, 16 to 18, 20, 21 and 23 to 25, are about safety, the program and the project, and do not follow from a cause.
 
 ## A danger of another shell
 
