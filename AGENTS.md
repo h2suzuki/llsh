@@ -9,7 +9,8 @@ Each document answers one question. Write a fact only where it belongs, and link
 | How is it built, and why so? | [docs/design.md](docs/design.md) |
 | What exactly does it do, as seen from outside? | [docs/spec.md](docs/spec.md) |
 | What do I set up for my agent and my work? | [docs/usage.md](docs/usage.md) |
-| What may commands do on my machine? | [llsh.conf](llsh.conf) |
+| What may commands do if the user says nothing? | [defaults.conf](defaults.conf) |
+| What does the user say about it? | [llsh.conf](llsh.conf) |
 
 The causes A to E of the [problem](docs/requirements.md#12-why-it-happens) are the thread through all of them.
 

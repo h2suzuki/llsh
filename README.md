@@ -14,9 +14,9 @@ Claude Code, Codex and other agents run commands on your machine. Their built-in
 | Files of root belong to `nobody`, `/tmp` cannot be written, the server on `localhost` cannot be reached. The agent takes this for the state of your machine | **The host, minus some rights.** Files, processes and the network are the real ones. Only certain rights are missing |
 | `gh` needs your login, so it has to run without the sandbox. The list of such programs grows and grows | **What a program needs, and no more.** `gh` runs outside the cage of the commands and can use your login. Other commands cannot read the file with this login |
 | `Permission denied`. Is it the sandbox, a wrong path, a broken installation? The agent guesses | **A refusal says so.** One line names what was refused, and what to do |
-| Settings, hooks and instructions for the agent, which go out of date with its next version | **One file.** It contains your rules, for every agent. The agent needs no instructions |
+| Settings, hooks and instructions for the agent, which go out of date with its next version | **No settings to begin with, and one file for the rest.** It contains your rules, for every agent. The agent needs no instructions |
 
-This is what a refusal looks like, here with rules that do not mention `~/.npm`. Without the last line, an agent believes npm, and starts to repair a directory that is not broken:
+This is what a refusal looks like, here with the rule `deny write ~/.npm/`. Without the last line, an agent believes npm, and starts to repair a directory that is not broken:
 
 ```console
 $ npm install
@@ -24,7 +24,7 @@ npm error Your cache folder contains root-owned files, due to a bug in
 npm error previous versions of npm which has since been addressed.
 npm error To permanently fix this problem, please run:
 npm error   sudo chown -R 1000:1000 "/home/ann/.npm"
-llsh: refused: write ~/.npm/_logs, ~/.npm/_cacache. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
+llsh: refused: write ~/.npm/_logs, ~/.npm/_cacache. A line in ~/.config/llsh.conf denies it.
 ```
 
 ## How it works
@@ -50,7 +50,7 @@ Your agent starts `llsh` instead of `bash`. llsh starts a *broker*, and the brok
   |   +-- head -3                   |        +-----------------------------+
   |                                 |
   |  cannot read your logins        |
-  |  can write only where you say   |
+  |  can write in the repository    |
   +---------------------------------+
 ```
 
@@ -60,8 +60,8 @@ The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.
 
 | | |
 |---|---|
-| edit, build, test and commit in your repositories | yes |
-| push, and open pull requests | yes, through `ssh-agent` or `gh`, without reading your keys |
+| edit, build, test and commit in the repository in which the agent works | yes |
+| push, and open pull requests | yes, through `ssh` or `gh`. Other commands cannot read your keys |
 | install packages for a project | yes |
 | start a server that you can open in your browser | yes |
 | use rootless Docker, tmux or other services of yours | only if you allow it |
@@ -69,7 +69,7 @@ The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.
 | write anywhere else | no |
 | `sudo` | no. The agent asks you to run the command |
 
-These are the rules that come with llsh. You change them in one file, [`~/.config/llsh.conf`](llsh.conf).
+This is so without any setting. What you want differently, you write into one file, [`~/.config/llsh.conf`](llsh.conf). For example, `allow write ~/src/` lets the agent work in all repositories below this directory. The [default rules](defaults.conf) have the same form.
 
 ## Install
 
@@ -82,7 +82,7 @@ make
 make install
 ```
 
-This puts llsh into `~/.local` and its rules into `~/.config/llsh.conf`. It does not need root. Open this file and change the first rule, `allow write ~/src/`, to the directory that contains your repositories. It cannot be the home directory itself, because the logins are there. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
+This puts llsh into `~/.local`, and a file for your own rules into `~/.config/llsh.conf`. It does not need root. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
 
 To install it for all users of a machine, use `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rules are in `/etc/llsh.conf`. Write these paths into the settings of your agent.
 
@@ -125,10 +125,10 @@ Remove hooks and instructions that you have made only because of the old sandbox
 llsh is made for agents that make mistakes. It makes an attack harder, but does not promise to stop one that is written for llsh. In particular:
 
 - **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed. If you want this limit, you can [use both together](docs/usage.md#27-keep-the-sandbox-of-claude-code-as-well).
-- **Logins are closed by name.** The rules list the usual places. A login at another place can be read until you add a line, and one below a directory that commands can write, such as `.env` in a repository, always.
+- **A login that is open to everybody.** Commands cannot read a file that its permissions close to other users, and the usual logins in any case. A login at another place, in a file that every user can read, can be read until you add a line. One in the repository, such as `.env`, can always be read.
 - **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it reads and edits files. They need [rules of their own](docs/usage.md#the-tools-of-the-agent-itself).
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
-- **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh` on purpose; it only does not come across it by accident.
+- **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh`, or a key from `ssh`, on purpose; it only does not come across them by accident.
 
 The [design](docs/design.md#8-what-llsh-does-not-stop) has the full list with the reasons.
 

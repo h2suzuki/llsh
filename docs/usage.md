@@ -8,6 +8,8 @@ This document is for you if you have [installed](../README.md#install) llsh and 
 
 ## 1. Connect your agent
 
+llsh needs no rules from you. Commands can write in the repository in which the agent starts them.
+
 Every agent needs the same three things:
 
 - **llsh as its shell.** Some agents have a setting for the shell. For the others, and as a safeguard for all, `BASH_ENV` makes bash hand its command over to llsh. If llsh is missing or the path is wrong, this value stops bash, and the command does not run. `SHLVL` is needed because bash would otherwise ignore `BASH_ENV` in some cases.
@@ -72,7 +74,7 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `deny read` lines of `llsh.conf`. If you change one, change the other:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read your logins, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It has to name every place, because these tools do not look at the permissions as llsh does:
 
 ```json
 {
@@ -104,8 +106,8 @@ The agent needs no instructions about llsh.
 
 | Work | You set up |
 |---|---|
-| [edit, build, test, commit](#21-work-in-a-repository) | the directory of your repositories |
-| [push, open a pull request, sign](#22-push-open-a-pull-request-sign) | once: an `ssh-agent`, or the login of `gh` in a file |
+| [edit, build, test, commit](#21-work-in-a-repository) | nothing. A rule for work in several repositories |
+| [push, open a pull request, sign](#22-push-open-a-pull-request-sign) | nothing for ssh. For `gh`, once, its login in a file |
 | [run a server and look at it](#23-run-a-server-and-look-at-it) | nothing |
 | [use Docker or another service](#24-use-docker-or-another-service) | a rule |
 | [let one agent call another](#25-let-one-agent-call-another) | a rule |
@@ -118,13 +120,17 @@ All rules are lines in `~/.config/llsh.conf`.
 
 *You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
 
+This needs no rule. A command can write in the whole repository in which the agent starts it, with all of its worktrees.
+
+If the agent shall also clone, make worktrees beside a repository, or work in several repositories with one command, or if your work is not in a repository at all, name the directory that contains it:
+
 ```
 allow write ~/src/
 ```
 
-Name the directory that contains your repositories, not each of them. The agent can then also clone, and can make worktrees next to a repository. If a tool keeps its downloads at a place that is not in the file, the first attempt says so, and you add a line.
-
 This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
+
+The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -132,18 +138,9 @@ This has to be a directory of its own. `allow write ~/` is an error, because the
 
 *The agent has finished and shall push its branch and open a pull request.*
 
-**With ssh.** The private keys are closed to commands, but the `ssh-agent` can use them for a command. Put the key into it with `ssh-add` before you start the coding agent. If `echo $SSH_AUTH_SOCK` prints nothing or a path in `/tmp`, start one at another place first, for example in your `~/.bashrc`:
+**With ssh.** `git push`, `ssh`, `scp` and `rsync` work with your keys, and other commands cannot read them. If your key has a passphrase, put it into an `ssh-agent` with `ssh-add` before you start the coding agent. The socket of the `ssh-agent` must not be in `/tmp`, where a command could exchange it. If `echo $SSH_AUTH_SOCK` prints such a path, start the `ssh-agent` at another place, for example with `ssh-agent -a ~/.ssh/agent.sock`.
 
-```sh
-export SSH_AUTH_SOCK=~/.ssh/agent.sock
-ssh-add -l >/dev/null 2>&1
-if [ $? = 2 ]; then      # no ssh-agent there yet
-    rm -f "$SSH_AUTH_SOCK"
-    ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
-fi
-```
-
-Connect once to a new host in your own terminal. A command cannot add it to `known_hosts`.
+If the agent shall not log in anywhere with your keys, write `deny outside ssh`.
 
 **With https.** Log in once with `gh auth login`, and run `gh auth setup-git`. If `gh auth status` says `keyring`, repeat the login with `--insecure-storage`. The login is then in a file, which llsh closes to all commands but `gh`. The keyring is a service, and to open it would open more than this login.
 
@@ -152,7 +149,7 @@ The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml. A "deny read" line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
+llsh: refused: read ~/.config/gh/hosts.yml. It is closed to commands, or was replaced after this shell was started. If it is needed, ask the user to add "allow read ~/.config/gh/hosts.yml" to ~/.config/llsh.conf, and not to change its permissions.
 ```
 
 **Signing with GnuPG** needs its key service:
@@ -166,9 +163,20 @@ allow outside gpg --keyid-format=long --status-fd=1 --verify .* -
 
 The two lines are what git uses to sign and to verify. Do not write `allow outside gpg` alone: with other arguments, `gpg` exports private keys, and changes the settings of its key service, which runs outside the cage.
 
-Signing with ssh needs no rule. Like a push, it uses the `ssh-agent`.
+Signing with ssh needs no rule.
 
-**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also name less in the `allow outside` lines for `gh`. If you take out `pr` and `api`, and add the line `allow outside gh pr (checks|create|diff|list|view) ...` below it, no command merges by accident. A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
+**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also write a rule of your own for `gh`. It replaces the default one. With this rule, no command merges by accident:
+
+```
+allow outside gh pr (checks|create|diff|list|view) ...
+allow outside gh (issue|repo|run) ...
+    allow read ~/.config/gh
+    allow env $GH_*
+```
+
+The same is true if you want to add something: copy the lines for `gh` from [`defaults.conf`](../defaults.conf), and change them.
+
+A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
 
 ### 2.3 Run a server and look at it
 
@@ -272,7 +280,7 @@ Like the settings in section 1, these have not been tried with llsh itself yet. 
 A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
-- **It is needed.** Add a line to `~/.config/llsh.conf`. The next command can use it, and nothing has to be restarted.
+- **It is needed.** Add a line to `~/.config/llsh.conf`. The next command can use it, and nothing has to be restarted. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
 - **You do it yourself**, in your own terminal.
 
 If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.
@@ -281,6 +289,6 @@ If a command fails without a line of llsh, the cage is usually not the reason. I
 
 - run the command in your own terminal, once in bash and once in `llsh`
 - `llsh --explain gh pr list` says what happens to a program with a rule
-- `llsh --rules` shows everything that is in force
+- `llsh --rules` shows everything that applies, with the defaults
 
 Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_WITHHELD`.
