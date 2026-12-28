@@ -37,7 +37,14 @@ Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes 
 
 The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: it sets the sandbox up inside the cage, and a mount is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. For the same reason, look there for `CLAUDE_CODE_SHELL` and `BASH_ENV` before you work in a repository of somebody else: its settings can switch llsh off. Settings that no project can change are [managed settings](https://code.claude.com/docs/en/managed-settings), in a file that belongs to root. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
 
-Claude Code tries to save the state of your shell in `~/.claude/shell-snapshots`, which it cannot do in the cage. It then starts a login shell for each command, which reads your profile. A login that your profile puts into a variable is then visible to commands, so keep logins out of it.
+Claude Code saves your aliases and functions once, in `~/.claude/shell-snapshots`, and each command reads them there. In the cage, this needs two lines in `~/.config/llsh.conf`:
+
+```
+allow write ~/.claude/shell-snapshots
+allow read ~/.claude/shell-snapshots
+```
+
+Without them, everything works as well, but each command reads your whole profile again.
 
 ### Codex CLI
 
@@ -48,9 +55,21 @@ sandbox_mode = "danger-full-access"    # the sandbox of Codex is off; llsh takes
 
 [shell_environment_policy]
 set = { BASH_ENV = '$(~/.local/bin/llsh --bash-env || kill -9 $$)', SHLVL = "1" }
+
+# the tool of Codex that edits files has to go through llsh as well
+[[hooks.PreToolUse]]
+matcher = "^apply_patch$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = '''echo "apply_patch has to run as a command here. Start it behind another one: true; apply_patch <<'EOF'" >&2; exit 2'''
 ```
 
-**This takes a protection away.** Codex has one setting for its commands and for its own tool that edits files. With this mode, the tool can change every file of yours without asking, also outside the project. The tool is not a command, so llsh does not confine it. `approval_policy = "untrusted"` makes Codex ask before each change, and before most commands. If you want neither, leave the sandbox of Codex on, and do not connect it to llsh. As a helper that [another agent calls](#25-let-one-agent-call-another), Codex does not have to be connected.
+**Do not leave the hook out.** Codex has one setting for its commands and for `apply_patch`, its own tool that edits files. With `danger-full-access`, this tool can change every file of yours without asking. llsh does not see it, because Codex makes the change itself and starts no program, even if the agent writes `apply_patch` into the shell. The hook refuses this, and tells the agent how to start `apply_patch` as a program. It is then in the cage, and can change what every other command can change.
+
+Codex runs a hook only after you have agreed to it. Start `codex` once in a terminal, and confirm the hook when it asks. Without your consent, `codex exec` leaves the hook out and does not say so.
+
+If you do not want this, leave the sandbox of Codex on, and do not connect it to llsh. As a helper that [another agent calls](#25-let-one-agent-call-another), Codex does not have to be connected.
 
 ### Antigravity CLI (`agy`)
 
@@ -68,9 +87,9 @@ Look for its setting for the shell, and give it `~/.local/lib/llsh/bin/bash`. St
 
 ### Check it
 
-Ask the agent to run `touch ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. No agent gives a warning about this, so repeat the check after an update.
+Ask the agent to run `touch ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. No agent gives a warning about this, so repeat the check after an update. For Codex, also ask it to create `~/llsh-test` with its tool `apply_patch`. The hook has to refuse this.
 
-None of these settings has been tried with llsh, because it is not implemented yet. How Claude Code chooses its shell was examined with version 2.1.358. The setting for Codex follows from its source code, and the one for `agy` from the report of a user. The [tests](spec.md#8-tests) of llsh will cover all of them.
+llsh is not implemented yet, so only the agents could be examined. With these settings, Claude Code 2.1.358 and Codex 0.180 hand their commands over. The setting for `agy` follows from the report of a user. The [tests](spec.md#8-tests) of llsh will cover all of them.
 
 ### The tools of the agent itself
 

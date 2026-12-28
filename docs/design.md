@@ -395,7 +395,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 
 ## 10. How the requirements are met
 
-**The design is not finished.** One gap is severe, and concerns only Codex. Several others are medium, or open. Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
+**The design is not finished.** No gap is severe, as far as is known. Several are medium, or open. Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
 
 The weight is an estimate of the design. *Severe*: a cause A to E is still there in daily work, or a mistake does damage that the sandbox of today prevents. *Medium*: the requirement is not reached, but this needs a special case or an intention. *Light*: an inconvenience.
 
@@ -416,9 +416,9 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, `ssh`, `lsof` and two similar programs, and the subcommands of `gh`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
 | D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
-| E2 every agent, no MCP | open | medium | 7.5. The settings in a repository can switch llsh off, see 8. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
+| E2 every agent, no MCP | partly | medium | 7.5. Claude Code and Codex hand their commands over. For `agy` it is not certain. The settings in a repository can switch llsh off, see 8. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
 | E3 instead of the built-in sandbox | met | | 7.5 |
-| E4 the agent outside, with its own rules | partly | severe for Codex | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent. Missing: Codex has one setting for its commands and its own tool for files. If it is connected to llsh, this tool can change every file of the user without asking, which its sandbox prevents today |
+| E4 the agent outside, with its own rules | partly | medium | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent. Missing: llsh cannot see whether the user has set these rules up. For Codex this is a [hook](usage.md#codex-cli), and it counts more there: without the hook, or without the consent of the user to it, the file tool of Codex can change every file without asking, which its sandbox prevents today. This would be severe, so usage.md says how to check it |
 | E5 other agents keep their limits | met | | 4.4 |
 | P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository or in `~/.cache`, and those of `gh` and `ssh`, see 8 |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
@@ -446,6 +446,6 @@ These are not requirements. The design has set them itself, and they can change 
 | If the cage cannot be set up, llsh starts nothing | a command would otherwise have all rights, and nobody would notice |
 | A command cannot change what a rule means. This concerns the files with rules, llsh itself, and the programs and paths that a rule names | a rule that can be changed protects nothing |
 | The line about a refusal appears only if a program fails, or in a shell, and says only what is known | a wrong explanation makes the agent repeat its mistake |
-| The agent needs no instructions, no plugin and no hook | cause E |
+| For its commands, the agent needs no instructions, no plugin and no hook. Its [own tools](usage.md#the-tools-of-the-agent-itself) are another matter: they need what this agent offers to limit them | cause E |
 | llsh also takes the place of the sandbox of Codex and other agents | llsh would otherwise run inside this sandbox and inherit its problems, and two sets of rules are cause E |
 | No part of llsh has the rights of root | such a part would read files of the user, and would be one more target (P2). The maintainer has not asked for this condition. If a part with the rights of root closes a severe gap of [section 10](#10-how-the-requirements-are-met), it falls |
