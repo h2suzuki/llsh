@@ -2,6 +2,8 @@
 
 This document says what llsh has to achieve. The requirements come from the maintainer, and only the maintainer changes them. How they are met is the task of the design.
 
+Two documents keep the background: the [problem analysis](background/problem-analysis.md) says why agents fail in a sandbox, and the [sources](background/requirement-sources.md) quote the words from which each requirement was taken.
+
 ## How to use it
 
 Check a design against every requirement below before you propose it.
