@@ -35,7 +35,7 @@ In `~/.claude/settings.json`:
 
 Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes `/bin/bash` without a warning if the path is wrong.
 
-The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: it sets the sandbox up inside the cage, and a mount is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
+The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: it sets the sandbox up inside the cage, and a mount is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. For the same reason, look there for `CLAUDE_CODE_SHELL` and `BASH_ENV` before you work in a repository of somebody else: its settings can switch llsh off. Settings that no project can change are [managed settings](https://code.claude.com/docs/en/managed-settings), in a file that belongs to root. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
 
 Claude Code tries to save the state of your shell in `~/.claude/shell-snapshots`, which it cannot do in the cage. It then starts a login shell for each command, which reads your profile. A login that your profile puts into a variable is then visible to commands, so keep logins out of it.
 
@@ -50,7 +50,7 @@ sandbox_mode = "danger-full-access"    # the sandbox of Codex is off; llsh takes
 set = { BASH_ENV = '$(~/.local/bin/llsh --bash-env || kill -9 $$)', SHLVL = "1" }
 ```
 
-This mode also lifts the limits of Codex for its own tool that edits files. That tool is not a command, so llsh does not confine it.
+**This takes a protection away.** Codex has one setting for its commands and for its own tool that edits files. With this mode, the tool can change every file of yours without asking, also outside the project. The tool is not a command, so llsh does not confine it. `approval_policy = "untrusted"` makes Codex ask before each change, and before most commands. If you want neither, leave the sandbox of Codex on, and do not connect it to llsh. As a helper that [another agent calls](#25-let-one-agent-call-another), Codex does not have to be connected.
 
 ### Antigravity CLI (`agy`)
 

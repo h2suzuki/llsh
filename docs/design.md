@@ -360,7 +360,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are. With a umask of 027 or 077, also in the hidden ones | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
 | read a login in a repository or in `~/.cache`, such as `.env` or `~/.cache/huggingface/token` | commands work there, and nothing can be left out, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile, or has a repository such as `~/bin`, and an agent works in it. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
-| run with all rights of the user, if the agent does not start llsh | see [above](#75-how-a-command-gets-to-llsh) |
+| run with all rights of the user, if the agent does not start llsh. The settings in a repository can bring this about: those of Claude Code win over the settings of the user, also for the shell. A command can write them, and so can the author of the repository | see [above](#75-how-a-command-gets-to-llsh). Only [managed settings](usage.md#claude-code) of the agent prevent it |
 | get the login of `gh` or a key of `ssh` on purpose: from `gh auth git-credential`, or from a program that `gh` or `ssh` starts, such as a line in `.git/config` or `ProxyCommand`. Change files in `~/.ssh` in the same way, whose settings the user's own ssh follows | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. A key with a passphrase is of no use without it. If the agent must not have a right at GitHub, use a login without this right. `deny outside ssh` keeps the keys closed |
 | ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. A `deny connect` line closes such a service |
 | do what the user has opened: with Docker, reach every file of the user; with `ssh`, log in wherever a key of the user is accepted; with a program that is allowed everything, what the options of this program can do | a rule gives what it says |
@@ -393,7 +393,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 
 ## 10. How the requirements are met
 
-**The design is not finished.** No gap is severe as far as is known, but several are medium, or open. Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
+**The design is not finished.** One gap is severe, and concerns only Codex. Several others are medium, or open. Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
 
 The weight is an estimate of the design. *Severe*: a cause A to E is still there in daily work, or a mistake does damage that the sandbox of today prevents. *Medium*: the requirement is not reached, but this needs a special case or an intention. *Light*: an inconvenience.
 
@@ -414,9 +414,9 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, `ssh`, `lsof` and two similar programs, and the subcommands of `gh`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
 | D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
-| E2 every agent, no MCP | open | medium | 7.5. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
+| E2 every agent, no MCP | open | medium | 7.5. The settings in a repository can switch llsh off, see 8. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
 | E3 instead of the built-in sandbox | met | | 7.5 |
-| E4 the agent outside | met | | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent |
+| E4 the agent outside, with its own rules | partly | severe for Codex | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent. Missing: Codex has one setting for its commands and its own tool for files. If it is connected to llsh, this tool can change every file of the user without asking, which its sandbox prevents today |
 | E5 other agents keep their limits | met | | 4.4 |
 | P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository or in `~/.cache`, and those of `gh` and `ssh`, see 8 |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
