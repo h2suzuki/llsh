@@ -53,7 +53,7 @@ These three explain what was seen, but were not measured. Most failures in the r
 
 ## An example
 
-The agent that investigated this on WSL 2 ran into it. It failed twice to create a worktree, read the correct way in the notes of the user, failed again, and decided to hand the task to the user. This took about three minutes and 31 calls of the model. The work then stopped for five and a half hours. When the user had pointed out the mistake, it needed 16 seconds.
+The agent that investigated this on WSL 2 ran into it. It failed twice to create a worktree, read the correct way in the settings and hooks of the user, failed again, and decided to hand the task to the user. This took about three minutes and 31 calls of the model. The work then stopped for five and a half hours. When the user had pointed out the mistake, it needed 16 seconds.
 
 ## What it costs
 
