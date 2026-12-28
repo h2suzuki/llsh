@@ -88,7 +88,7 @@ Indented lines belong to the `allow` line above them. If several `allow` lines f
 | `write DIRECTORY/`, `write PATH` | can do everything there, also with a hidden path below |
 | `connect SOCKET` | can connect to this socket, or to those below this directory |
 | `env NAME...` | gets these variables: with the value that the command has set, or else with that of the agent, even if it is hidden. The names can be patterns. `*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
-| `everything` | runs without a cage, except that its signals reach only what llsh has started, and gets the environment of the agent with the hidden variables. `env` lines add what the command has set |
+| `everything` | runs without a cage, and gets the environment of the agent with the hidden variables. `env` lines add what the command has set |
 
 A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
 
@@ -140,7 +140,7 @@ llsh never starts a command outside the cage because of an error.
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 
-The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write. Elsewhere, the attempt fails with `EACCES`. Files without a name, such as pipes, are not limited.
+The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a `write` directory and for this directory itself, for a file in a `write` line, and in `/dev` and `/proc`. Elsewhere, the attempt fails with `EACCES`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
 
 If an entry of a directory that contains a hidden path is replaced or added, commands that are already running cannot read it. This concerns only the entries of such directories, for example of the home directory.
 
@@ -175,11 +175,11 @@ The network is that of the host. No host and no port is refused.
 ### 4.4 Processes
 
 - llsh ends with the exit status of bash, or by the same signal. Processes in the background go on.
-- A command can see all processes. It can send signals to everything that was started through llsh by the same user: commands and programs with a rule, no matter in which call. For another process, also of llsh itself, the signal fails with `EPERM`. A signal to a process group, or to all processes, goes to those that it may reach. Signal 0, which only asks whether a process exists, is not limited.
+- A command can see all processes. It can send signals to everything that was started through llsh by the same user: commands and programs with a rule, no matter in which call. For another process, also of llsh itself, the signal fails with `EPERM`. A signal to a process group, or to all processes, goes to those that it may reach. Signal 0, which only asks whether a process exists, is not limited. In a PID namespace that a command has made, signals work as in bash. These calls are meant: `kill`, `tkill`, `tgkill`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo` and `pidfd_send_signal`.
 - A command can look into the memory and the open files only of commands of the same call, and not of a program with a rule.
 - If the agent kills llsh, bash gets `SIGTERM`. If the agent kills the process group, the broker survives, and processes that have left the group go on. If the user kills the broker, commands that still run cannot connect, change permissions or send signals any more.
 - No command gets more rights than the user, not even through a setuid program.
-- Some system calls behave differently. These fail with `ENOSYS`: `io_uring_setup`; `connect` and the calls for permissions, owner, times and extended attributes of the 32-bit interface; all calls of the x32 interface; and calls that are newer than llsh. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
+- Some system calls behave differently. These fail with `ENOSYS`: `io_uring_setup`; `connect` and the calls for permissions, owner, times and extended attributes of the 32-bit interface; all calls of the x32 interface; and every call with a number above the last one that llsh knows. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
 
 ## 5. Programs with a rule
 
@@ -189,9 +189,9 @@ A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories th
 
 ### 5.2 What it can do
 
-It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `everything`, it can do what the user can, except that setuid programs do not work and that its signals reach only what llsh has started.
+It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `everything`, it can do what the user can. Only setuid programs do not work.
 
-It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and only a refused signal is explained.
+It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and there is nothing to explain.
 
 ### 5.3 Start and end
 
@@ -215,7 +215,7 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 | a file is refused for writing, creating, deleting or renaming | `llsh: refused: write PATH. No rule allows it. If it is needed, ask the user to add a line to RULES.` |
 | a file is refused for reading | `llsh: refused: read PATH. RULES hides it, or it was replaced after this shell was started.` |
 | a change of permissions, owner, times or extended attributes is refused | `llsh: refused: change permissions or times of PATH. No rule allows writing there. If it is needed, ask the user to add a line to RULES.` |
-| a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started by a command. If it has to be stopped, ask the user to do it.` |
+| a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started through llsh. If it has to be stopped, ask the user to do it.` |
 | a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
 | another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
 | a service is refused although a `connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
@@ -246,7 +246,9 @@ These commands work in bash and not in llsh, because of the protection or becaus
 |---|---|
 | `sudo`, `su`, `crontab`, and other setuid or setgid programs | no additional rights |
 | `chmod`, `chown`, `touch` and `setfattr` for a file that commands cannot write | refused |
-| `kill`, `pkill`, `fuser -k` for a process that was not started through llsh | refused |
+| `kill`, `pkill` for a process that was not started through llsh | refused |
+| `fuser -k` for a server of an earlier command | does not find it, and a line says that no rule matches. `lsof -t` and `kill` stop it |
+| a program that needs a system call newer than llsh | `Function not implemented` |
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
 | `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
 | ssh to a host that is not in `known_hosts`, or with `ControlMaster` and a socket in `~/.ssh` | ssh cannot write there. The user connects once in the own terminal |

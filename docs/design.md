@@ -50,7 +50,7 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 ```
 
 1. "Start `gh` with `pr list`." The library asks, because `gh` has a rule. The broker starts it outside the cage of the commands, with what the rule gives it.
-2. "Connect to this socket", "change the permissions of this file", "send this signal". The kernel asks, for every program. The broker does it if the rules allow it.
+2. "Connect to this socket", "change the permissions of this file", "send this signal". The kernel asks, for every program in a cage. The broker does it if the rules allow it.
 
 | Part | Runs | Task |
 |---|---|---|
@@ -74,7 +74,7 @@ llsh and the broker are ordinary programs of the user. There is no daemon, and n
 3. bash starts `make`, `make` starts the compiler. All of them are in the cage, because the kernel passes it on to every child.
 4. bash ends, and llsh ends with the same status.
 
-The library has nothing to do. The broker is asked only if a program changes the permissions or times of a file, or sends a signal.
+The library has nothing to do. The broker is asked only if a program connects to something, changes the permissions or times of a file, or sends a signal.
 
 ### 2.2 A program with a rule: `gh pr list | head -3`
 
@@ -132,10 +132,10 @@ A seccomp filter, with which the kernel can refuse or forward single system call
 |---|---|---|
 | `connect` | the kernel stops the call and asks the broker | see [Services](#5-services) |
 | the calls that change permissions, owner, times or extended attributes of a file | the same | see [Permissions and signals](#35-permissions-and-signals) |
-| the calls that send a signal | the same | the same |
+| the calls that send a signal, also those of the 32-bit interface | the same | the same |
 | `io_uring_setup` | fails with `ENOSYS` | it could connect without the filter. Programs fall back to ordinary calls |
 | `connect` and the calls for permissions of the 32-bit interface, and all calls of the x32 interface | fail with `ENOSYS` | their arguments have another form |
-| calls that are newer than llsh | fail with `ENOSYS` | one of them could do what the filter is there to judge. Programs fall back to older calls, as they do on an older kernel |
+| calls with a number above the last one that llsh knows | fail with `ENOSYS` | one of them could do what the filter is there to judge. Programs fall back to older calls, as they do on an older kernel |
 | `ioctl` with `TIOCSTI` or `TIOCLINUX` | fails with `EPERM` | it types into the terminal of the user, where the text would be executed outside the cage |
 | `prctl(PR_SET_DUMPABLE, 0)` | does nothing and reports success | `ssh-agent` and others protect their memory with it. The broker could then not see where they connect. Other calls of llsh cannot read the memory in any case, because Landlock forbids it |
 
@@ -159,10 +159,10 @@ agent --- llsh --- broker --+-- bash --- commands                (cage)
 
 Landlock protects what is in a file, but has no right for changing its permissions. It can limit signals, but then also between two calls of llsh, and a server of an earlier command could not be stopped any more. A mistake such as `chmod -R 000 ~` or `pkill node` would therefore hit the user. So the kernel stops these calls and asks the broker, as it does for `connect`:
 
-- **Permissions, owner, times and extended attributes** can be changed where a command can write, and nowhere else. The broker opens the file, looks where it lies, and makes the change itself. The program can then not exchange the file after the decision. The broker belongs to the same user, so the result is the same.
-- **Signals** reach what llsh has started: commands and programs with a rule, no matter in which call. They do not reach the agent, the programs of the user, and the processes of llsh itself. The tree of [Processes](#34-processes) says which is which. If the call names one process by its number, the broker only decides, and the kernel does the rest. If it names a group or a descriptor, the broker sends the signal itself, to those that it may reach.
+- **Permissions, owner, times and extended attributes** can be changed where the rules let the program write, and nowhere else. The broker finds the file as the program would find it, from its working directory and with its `/proc/self`, and makes the change itself. The program can then not exchange the file after the decision. The broker belongs to the same user, so the result is the same.
+- **Signals** reach what llsh has started: commands and programs with a rule, no matter in which call. They do not reach the agent, the programs of the user, and the processes of llsh itself. The tree of [Processes](#34-processes) says which is which. If the call names one process by its number, the broker only decides, and the kernel does the rest. If it names a group or a descriptor, the broker sends the signal itself, to those that it may reach. A program in a PID namespace of its own, such as a part of Chrome, can name only what it has started itself, and by numbers that mean something else outside. The kernel carries out its calls without a decision.
 
-Neither needs a line in the rule file.
+Neither needs a line in the rule file. While the broker decides, only a signal that kills the program interrupts the call (`SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV`). Otherwise the program would repeat a call that the broker has already carried out.
 
 ## 4. Programs that get more
 
@@ -199,9 +199,9 @@ The cage for `gh`, and naming what is safe, replace a list of dangerous options,
 
 ### 4.4 Programs without a cage
 
-A rule can contain the line `everything`. The program then has the rights of the user, with two exceptions: setuid programs do not work, and signals reach only what llsh has started. This is for programs to which a cage does not apply:
+A rule can contain the line `everything`. The program then has the rights of the user, except that setuid programs do not work. This is for programs to which a cage does not apply:
 
-- `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. These programs show information. `fuser -k` also stops processes, but only those that a command could stop. `ss` can also write a file, so its rule names only the options that show something. The rule file that comes with llsh contains them.
+- `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. Without a cage, `fuser -k` could stop every process of the user, and `ss` could write a file. So their rules name only what shows something. The rule file that comes with llsh contains them.
 - another agent, which your agent starts for a part of the work. It has its own limits, or its commands go through llsh again if it is connected to it.
 
 ## 5. Services
@@ -241,7 +241,7 @@ The kernel stops `connect` and tells the broker. The broker
 3. asks the kernel which socket listens there and to which user it belongs (`unix_diag`), and looks whether a [command](#34-processes) of the same user holds it,
 4. makes the connection itself, or answers `EACCES`. If nobody listens there, it answers `ECONNREFUSED`: tmux, for example, leaves its socket behind, and starts a new server only after this answer.
 
-It makes the connection itself, with its own copy, because the program could otherwise change the address after the decision. Every connection has a thread of its own, so that a slow one does not hold up the others. The server sees a process named `llsh-broker` at the other end, by which it can tell a command of an agent from its user.
+It makes the connection itself, with its own copy, because the program could otherwise change the address after the decision. Every request has a thread of its own, so that a slow connection does not hold up the others. The server sees a process named `llsh-broker` at the other end, by which it can tell a command of an agent from its user.
 
 This is the most complex part of llsh. It is there for one requirement, that a service is open only as far as a rule says (C4).
 
@@ -308,7 +308,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 |---|---|
 | send what it can read to any server, and use every service on a network port | llsh does not limit the [network](#54-the-network) |
 | see the names, sizes and times of the user's files, also of hidden ones | Landlock does not cover this |
-| change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN` | the filter does not cover this. The first does little damage, and the second does not happen by mistake |
+| change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
 | read a login that no rule names, also in `~/.bashrc` or `~/.profile` | logins are hidden by name, see [the rule file](#7-the-rule-file) |
 | read a login below a `write` directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
@@ -372,7 +372,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows. Other processors than x86-64 are not considered |
 | L2 home directory | met | | 7 |
-| L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. Each change of permissions takes a way through the broker, which counts when an archive with many files is unpacked |
+| L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. Each change of permissions or times, and each signal, takes a way through the broker. This counts when an archive with many files is unpacked |
 | L4 independent | met | | 7 |
 | L5 simple | open | medium | [Services](#5-services) make up most of the design, and the broker decides about three kinds of system calls. `prctl`, the address sanitizer and `SHLVL` have a treatment of their own. It is not shown that this cannot be simpler |
 | L6 a complete project | open | | the documents are there, the program is not |
@@ -387,6 +387,8 @@ These are not requirements. The design has set them itself, and they can change 
 | The protection is for an agent that makes mistakes, or that follows a bad instruction without knowing it. It makes an attack harder, but does not promise to stop one that is written for llsh | the agent shares its files, the network and the user account with its user, and this leaves the ways of [section 8](#8-what-llsh-does-not-stop) open |
 | Commands write, and change permissions, only where a rule names a place, and in `/dev`, `/proc` and `/dev/shm` | most damage by mistake is a wrong path |
 | Files, owners, processes and the network look as they do on the host | cause B |
+| Outside the places where a command can write, it cannot change the owner, the times and the extended attributes of a file either, not only its permissions | `chown` and `touch` with a wrong path do damage as well, and the kernel offers the same way to stop them |
+| A system call that llsh does not know fails with `ENOSYS`, like on an older kernel | new kernels add calls. One of them could change permissions or connect, and nobody would notice the gap |
 | What one command starts, the next one can use, find and stop | agents start a server in one command, and test it in the next |
 | If the cage cannot be set up, llsh starts nothing | a command would otherwise have all rights, and nobody would notice |
 | A command cannot change what a rule means. This concerns the rule file, llsh itself, and the programs and paths that a rule names | a rule that can be changed protects nothing |
