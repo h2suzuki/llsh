@@ -239,7 +239,7 @@ The kernel stops `connect` and tells the broker. The broker
 1. takes a copy of the address and of the socket from the calling process,
 2. opens the socket file, so that it cannot be exchanged any more,
 3. asks the kernel which socket listens there and to which user it belongs (`unix_diag`), and looks whether a [command](#34-processes) of the same user holds it,
-4. makes the connection itself, or answers `EACCES`.
+4. makes the connection itself, or answers `EACCES`. If nobody listens there, it answers `ECONNREFUSED`: tmux, for example, leaves its socket behind, and starts a new server only after this answer.
 
 It makes the connection itself, with its own copy, because the program could otherwise change the address after the decision. Every connection has a thread of its own, so that a slow one does not hold up the others. The server sees a process named `llsh-broker` at the other end, by which it can tell a command of an agent from its user.
 
