@@ -116,8 +116,8 @@ llsh requires Landlock ABI 3 (Linux 6.2), which covers all the rights for files 
 The broker's child builds the rule set in this order:
 
 1. **Reading** is allowed everywhere except for [closed](#72-what-commands-cannot-read) paths. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a closed path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the closed path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
-2. **Writing** is allowed in the [repository](#71-where-commands-can-write), in the temporary directories, and below the directories in `allow write` lines, with all rights. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
-3. What an `allow read` line gives back below a closed path gets a Landlock rule of its own.
+2. **Writing** is allowed in the [repository](#71-where-commands-can-write), in the temporary directories, and below the directories in `allow write` lines. In the first two, reading is allowed as well. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
+3. What an `allow read` line opens gets Landlock rules of its own. If a more precise line closes something below, they are made as in step 1.
 4. `/dev` and `/proc` stay usable as they are for the user.
 
 If a file system is mounted in two places, a closed path is closed under both names. The broker finds them in `/proc/self/mountinfo`.
@@ -294,13 +294,15 @@ If llsh is started in a repository, the work is in this repository. So commands 
 
 **What needs a line.** Landlock can open a directory, but not the creation of one certain directory in it. A clone or a new worktree beside the repository therefore needs a line for the directory above, such as `allow write ~/src/`. So does work in several repositories at the same time, and in a directory that is not a repository.
 
-**Package managers** keep their downloads at places of their own in the home directory, and fail if they cannot write there. The default rules name them. They do not name the directories for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
+**To write is not to read.** An `allow write` line gives only what its word says. Otherwise a user who lets a program write into its directory would also open a login that lies there, and would not know it. Where both are wanted, there are two lines, as for `ssh` in its directory.
+
+**Package managers** keep their downloads at places of their own in the home directory, and fail if they cannot write there. The default rules name them. `~/.cache` may be read as well: programs often create their directory there closed to others, and could not use it a second time. The default rules do not name the directories for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
 
 ### 7.2 What commands cannot read
 
-**The permissions say what is private.** A tool that keeps a login in a file closes this file to other users. llsh takes this as its mark: what is closed to other users among the hidden files of the home directory, commands cannot read either. A login of a tool that llsh does not know is then closed as well. This also closes a few files that contain no login. If a command needs one, the refusal says so, and names the line for the rule file.
+**The permissions say what is private.** A tool that keeps a login in a file closes this file to other users. llsh takes this as its mark: what is closed to other users among the hidden files of the home directory, commands cannot read either, unless a line says so. A login of a tool that llsh does not know is then closed as well. This also closes a few files that contain no login. If a command needs one, the refusal says so, and names the line for the rule file.
 
-This needs permissions that mean something. A user whose umask is 027 or 077 closes every file to others, also the programs in `~/.nvm`, and has to open them with `allow read` lines.
+This needs permissions that mean something. A user whose umask is 027 or 077 closes every file to others, also the programs in `~/.nvm`, and has to open such directories with `allow read` lines. And commands can change the permissions of a file where they can write. Below an `allow write` line, a closed file is therefore safe from a mistake, but not from an intention. A `deny read` line for the whole directory holds in every case.
 
 **The usual logins are named in addition.** Permissions alone have two gaps. A file such as `~/.netrc` is often written by hand, and stays open to everybody. And a user who sees that a file cannot be read may change its permissions, which opens it to commands, and to the other users of the machine. The default rules therefore name the usual places. This list does not have to be complete, because it is the second layer.
 
@@ -350,7 +352,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
 | read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
-| read a login below a writable directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
+| read a login in a repository or in `~/.cache`, such as `.env` or `~/.cache/huggingface/token` | commands work there, and nothing can be left out, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile, or has a repository such as `~/bin`, and an agent works in it. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh | see [above](#75-how-a-command-gets-to-llsh) |
 | get the login of `gh` or a key of `ssh` on purpose: from `gh auth git-credential`, or from a program that `gh` or `ssh` starts, such as a line in `.git/config` or `ProxyCommand`. Change files in `~/.ssh` in the same way, whose settings the user's own ssh follows | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. A key with a passphrase is of no use without it. If the agent must not have a right at GitHub, use a login without this right. `deny outside ssh` keeps the keys closed |
@@ -409,7 +411,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | E3 instead of the built-in sandbox | met | | 7.5 |
 | E4 the agent outside | met | | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent |
 | E5 other agents keep their limits | met | | 4.4 |
-| P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those below a writable directory, and those of `gh` and `ssh`, see 8 |
+| P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository or in `~/.cache`, and those of `gh` and `ssh`, see 8 |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
 | P3 network without a limit, sandbox of Claude Code as an addition | met | | 5.4, and the [settings](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows, and which permissions files show there. Other processors than x86-64 are not considered |

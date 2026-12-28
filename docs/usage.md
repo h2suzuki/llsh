@@ -130,7 +130,7 @@ allow write ~/src/
 
 This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
 
-The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`.
+The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -157,6 +157,7 @@ llsh: refused: read ~/.config/gh/hosts.yml. It is closed to commands, or was rep
 ```
 allow outside gpg --status-fd=2 -bsau .*
 allow outside gpg --keyid-format=long --status-fd=1 --verify .* -
+    allow read ~/.gnupg
     allow write ~/.gnupg/
     allow connect $XDG_RUNTIME_DIR/gnupg/
 ```
@@ -193,6 +194,7 @@ Services that belong to you are closed until you open them:
 ```
 allow outside docker
     allow connect $XDG_RUNTIME_DIR/docker.sock
+    allow read ~/.docker
     allow write ~/.docker/
     allow env $*
 
