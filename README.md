@@ -94,9 +94,9 @@ Start `llsh` in your terminal. You are now in a bash with the same rules as your
 $ cd ~/src/app
 $ llsh
 llsh: commands can write in ~/src/app and /tmp. "llsh --rules" shows everything.
-$ touch ~/llsh-test
-touch: cannot touch '/home/ann/llsh-test': Permission denied
-llsh: refused: write ~/llsh-test (touch). Commands can write in ~/src/app and /tmp. If this is needed, leave this shell and do it in bash.
+$ echo x > ~/llsh-test
+bash: /home/ann/llsh-test: Permission denied
+llsh: refused: write ~/llsh-test (bash). Commands can write in ~/src/app and /tmp. If this is needed, leave this shell and do it in bash.
 $ gh pr list | head -3        # works as always
 $ exit
 ```
@@ -120,7 +120,7 @@ For Claude Code, write this into `~/.claude/settings.json`, with your own home d
 
 If llsh is missing, the second and third line stop every command. Without them, Claude Code would run its commands without llsh and without a warning. The sandbox has to be off, because no command runs if it is on together with llsh.
 
-Remove hooks and instructions that you have made only because of the old sandbox. Then ask the agent to run `touch ~/llsh-test`. It has to report such a refusal.
+Remove hooks and instructions that you have made only because of the old sandbox. Then ask the agent to run `echo x > ~/llsh-test`. It has to report such a refusal.
 
 [docs/usage.md](docs/usage.md) has the settings for Codex, Antigravity (`agy`) and other agents. It also shows what to set up for typical work: pull requests, Docker, or an agent that calls another one.
 

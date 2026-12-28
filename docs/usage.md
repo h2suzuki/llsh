@@ -35,7 +35,7 @@ In `~/.claude/settings.json`:
 
 Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes `/bin/bash` without a warning if the path is wrong.
 
-The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: it sets the sandbox up inside the cage, and a mount is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. For the same reason, look there for `CLAUDE_CODE_SHELL` and `BASH_ENV` before you work in a repository of somebody else: its settings can switch llsh off. Settings that no project can change are [managed settings](https://code.claude.com/docs/en/managed-settings), in a file that belongs to root. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
+The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: the last step of the sandbox runs in the cage, and has to mount something, which is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. For the same reason, look there for `CLAUDE_CODE_SHELL` and `BASH_ENV` before you work in a repository of somebody else: its settings can switch llsh off. Settings that no project can change are [managed settings](https://code.claude.com/docs/en/managed-settings), in a file that belongs to root. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
 
 Claude Code saves your aliases and functions once, in `~/.claude/shell-snapshots`, and each command reads them there. In the cage, this needs two lines in `~/.config/llsh.conf`:
 
@@ -87,7 +87,7 @@ Look for its setting for the shell, and give it `~/.local/lib/llsh/bin/bash`. St
 
 ### Check it
 
-Ask the agent to run `touch ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. No agent gives a warning about this, so repeat the check after an update. For Codex, also ask it to create `~/llsh-test` with its tool `apply_patch`. The hook has to refuse this.
+Ask the agent to run `echo x > ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. No agent gives a warning about this, so repeat the check after an update. For Codex, also ask it to create `~/llsh-test` with its tool `apply_patch`. The hook has to refuse this.
 
 llsh is not implemented yet, so only the agents could be examined. With these settings, Claude Code 2.1.358 and Codex 0.180 hand their commands over. The setting for `agy` follows from the report of a user. The [tests](spec.md#8-tests) of llsh will cover all of them.
 
@@ -126,7 +126,7 @@ The agent needs no instructions about llsh.
 | Work | You set up |
 |---|---|
 | [edit, build, test, commit](#21-work-in-a-repository) | nothing. A rule for work in several repositories |
-| [push, open a pull request, sign](#22-push-open-a-pull-request-sign) | nothing for ssh. For `gh`, once, its login in a file |
+| [push, open a pull request, sign](#22-push-open-a-pull-request-sign) | nothing for ssh. For `gh`, once, its login in a file. A rule for GnuPG |
 | [run a server and look at it](#23-run-a-server-and-look-at-it) | nothing |
 | [use Docker or another service](#24-use-docker-or-another-service) | a rule |
 | [let one agent call another](#25-let-one-agent-call-another) | a rule |
@@ -198,6 +198,8 @@ Signing with ssh needs no rule.
 deny outside gh pr merge ...
 ```
 
+This is about the login that `gh` keeps in its file. If your agent has one in `$GH_TOKEN` or `$GITHUB_TOKEN`, every command can use it.
+
 An `allow outside` line for `gh` replaces the default ones. With these two, `gh` can only read:
 
 ```
@@ -228,8 +230,9 @@ allow outside docker
     allow write ~/.docker/
     allow env $*
 
-allow outside systemctl --user (status|restart) web\.service
-allow outside systemctl (list-.*|show|status) ...
+allow outside systemctl --user (status|restart) web(\.service)?
+allow outside systemctl (cat|is-.*|list-.*|show|status) ...
+allow outside systemctl --no-pager (cat|is-.*|list-.*|show|status) ...
     allow connect $XDG_RUNTIME_DIR/bus
     allow connect $XDG_RUNTIME_DIR/systemd/private
 ```
@@ -238,7 +241,7 @@ The first rule is wide. Docker can mount every directory, so a command that uses
 
 This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
 
-The second rule is narrow. Its first line allows two actions for one service of yours, and nothing after it. The next line repeats what llsh allows for the services of the system by default: your lines for a program replace the default ones.
+The second rule is narrow. Its first line allows two actions for one service of yours, and nothing after it. The two lines after it repeat what llsh allows for the services of the system by default: your lines for a program replace the default ones.
 
 A tmux that the agent starts works without a rule. For **your own tmux**, one line is enough, with your number from `id -u` in place of 1000:
 

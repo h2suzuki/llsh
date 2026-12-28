@@ -153,7 +153,7 @@ agent --- llsh --- broker --+-- bash --- commands                (cage)
 
 - **llsh** waits for bash and ends with it, because the agent waits for llsh.
 - The **broker** stays as long as a command runs in the background. It is in a process group of its own, so that it survives when the agent stops the group of the command.
-- **The broker is above bash, and not beside it.** To decide about a `connect` or a `chmod`, the broker has to read the address or the path from the memory of the calling process. Ubuntu allows this only to an ancestor of the process ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). llsh is an ancestor, too, but it ends with bash, while a command in the background goes on. So there has to be another process between the two. bash gets nothing from it, because the cage and the environment go from parent to child and never back. For starting `gh` alone, a place beside bash would do.
+- **The broker is above bash, and not beside it.** To decide about a `connect` or a `chmod`, the broker has to read the address or the path from the memory of the calling process. Ubuntu allows this only to an ancestor of the process ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). llsh is an ancestor, too, but it ends with bash, while a command in the background goes on. So there has to be another process between the two. For starting `gh` alone, a place beside bash would do.
 - A **keeper** is a small process of llsh above each program with a rule. It puts the program into its cage and reports its status.
 - Broker and keeper adopt the processes below them whose parent has ended (`PR_SET_CHILD_SUBREAPER`), and stay until the last one has ended. So a daemon does not leave its place in this tree. The tree says who a process is: a *command*, if the nearest process of llsh above it is a broker, and part of a program with a rule, if it is a keeper.
 
@@ -210,7 +210,7 @@ A rule can contain the line `allow everything`. The program then has the rights 
 
 **Why no rule can allow a mount.** Landlock [refuses every change of the mounts](https://docs.kernel.org/userspace-api/landlock.html#filesystem-topology-modification) as soon as it limits files. Its rules hold for what lies below a directory, and a mount would change what lies there. It knows no right for this that a line of the rule file could give. A program can mount only if it runs without a cage.
 
-This is why the sandbox of Claude Code does not start inside llsh. A rule for the program that sets it up would not help. Claude Code starts this program through an open descriptor and not by a name, so that no `allow outside` line can name it. The program also closes unix sockets, over which a command reaches the broker, so that no program with a rule would start any more. But the sandbox can be told to leave out this program: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
+This is why the sandbox of Claude Code does not work with llsh by default: its last step runs in the cage, and has to mount something. A rule for the program that sets it up would not help. Claude Code starts this program through an open descriptor and not by a name, so that no `allow outside` line can name it. The program also closes unix sockets, over which a command reaches the broker, so that no program with a rule would start any more. But the sandbox can be told to leave out this program: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
 
 ## 5. Services
 
@@ -269,7 +269,7 @@ Landlock refuses with `EACCES`, like ordinary permissions. The reason has to be 
 
 The library replaces the functions of the C library that open, create, rename and delete files, that change their permissions, and that connect or send a signal. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. It does the same for a look into another process and for a signal, which can also fail with `EPERM`. For a setuid program, it looks at the program file at the start.
 
-The library then tells the broker what was refused. The broker knows the rules, and so the reason: a line of the user, the permissions of the file, or another place than the one where llsh was started. If the program ends with success, the library takes it back. So a program that is killed, or that still runs when bash has ended, is reported as well. A shell takes nothing back, because it reports an error and goes on. `/etc/shells` says which programs are shells. The library also does not take back what makes a program succeed with another result: npm, for example, takes a package from the public registry if it cannot read the settings for a private one, and `NODE_ENV=production npm run build` builds something else if the variable does not arrive.
+The library then tells the broker what was refused. The broker knows the rules, and so the reason: a line of the user, the permissions of the file, or another place than the one where llsh was started. If the program ends with success, the library takes it back. So a program that is killed, or that still runs when bash has ended, is reported as well. A shell takes nothing back, because it reports an error and goes on. `/etc/shells` says which programs are shells. The library also does not take back what makes a program succeed with another result: npm, for example, takes a package from the public registry if it cannot read the settings for a private one, and `REGION=eu ~/bin/deploy` deploys to another place if the variable does not arrive.
 
 **The line is written by llsh, and below everything else.** Agents write `2>/dev/null` and `| tail -5` behind many commands. If the program wrote the line itself, it would be lost there, and the agent would take a closed file for a missing one. So the broker collects the lines, and llsh writes them to its own standard error when bash has ended. There they are also easy to find below a long output.
 
@@ -291,7 +291,7 @@ The principle is the one of [Services](#52-which-services-are-open), where it de
 
 The rule file and the default rules have the same form. Each line begins with `allow` or `deny`, and is for all commands, as `allow write ~/src/`. The indented lines below an `allow outside` line are for the program that it names. Both files are read for each call of llsh, so that a change applies at once.
 
-Apart from [how git connects a repository with its worktrees](#71-where-commands-can-write), the program of llsh contains nothing about tools, services or agents. What concerns a particular one is a line, in the same form for all. The user can see the default rules, and replace each of them.
+Apart from [how git connects a repository with its worktrees](#71-where-commands-can-write), the program of llsh contains no rule about a tool, a service or an agent. What concerns a particular one is a line, in the same form for all. The user can see the default rules, and replace each of them.
 
 ### 7.1 Where commands can write
 
@@ -414,7 +414,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: a static PIE is refused a file, and says only "permission denied" with the path. The others are among the [differences](spec.md#7-differences-from-bash) |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | light | 4.1, 4.2. Missing: `/usr/bin/ssh` started with its path by a program [without the C library](spec.md#54-programs-without-the-c-library) |
-| B1 the host can be examined and changed | met | | 3.1, 3.2 |
+| B1 the host can be examined and changed | partly | light | 3.1, 3.2. Missing: questions over the system bus, except for those of `systemctl`. `loginctl` and `nmcli` are refused |
 | B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule once, which the refusal names. If it is refused, `git worktree add` leaves the new branch behind. llsh creates the directories of the default rules, such as `~/go/pkg`, also for a user who has no Go. And other [differences](spec.md#7-differences-from-bash) |
 | B3 no `sudo` | met | | 3.3 |
 | C1 precise rules | met | | 4.3, and the [syntax](spec.md#32-arguments) |
@@ -457,4 +457,4 @@ These are not requirements. The design has set them itself, and they can change 
 | The line about a refusal appears only if a program fails, or if it could succeed with another result, and says only what is known | a wrong explanation makes the agent repeat its mistake |
 | For its commands, the agent needs no instructions, no plugin and no hook. Its [own tools](usage.md#the-tools-of-the-agent-itself) are another matter: they need what this agent offers to limit them | cause E |
 | llsh also takes the place of the sandbox of Codex and other agents | llsh would otherwise run inside this sandbox and inherit its problems, and two sets of rules are cause E |
-| No part of llsh has the rights of root | such a part would read files of the user, and would be one more target (P2). The maintainer has not asked for this condition. If a part with the rights of root closes a severe gap of [section 10](#10-how-the-requirements-are-met), it falls |
+| No part of llsh has the rights of root | such a part would read files of the user, and would be one more target (P2). If a part with the rights of root closes a severe gap of [section 10](#10-how-the-requirements-are-met), it falls |

@@ -2,7 +2,7 @@
 
 This document says exactly what llsh does, as far as it can be seen from outside. The program and its tests are written after it. The reasons, and how the parts work together, are in the [design](design.md).
 
-A *command* is every program that runs in the cage. A *call* is one start of llsh by the agent, with everything that comes from it. The *agent* is the program that starts llsh; if you start it yourself, it is your terminal.
+A *command* is every program that runs in the cage. A *call* is one start of llsh by the agent, with everything that comes from it. The *agent* is the program that starts llsh; if you start it yourself, it is your terminal. If a command starts llsh again, the agent is still the program that has started the first one.
 
 1. [Files](#1-files)
 2. [Command line](#2-command-line)
@@ -231,7 +231,7 @@ A command gets the environment of the agent, except for variables that a `deny e
 | `ASAN_OPTIONS` | `verify_asan_link_order=0` in addition to its value. Programs with the address sanitizer of GCC do not start behind another library without it |
 | `HISTFILE` | `/dev/null`, so that an interactive bash does not try to write its history |
 
-`LD_PRELOAD`, `LLSH` and `ASAN_OPTIONS` are completed again in every program that a command starts.
+`LD_PRELOAD`, `LLSH` and `ASAN_OPTIONS` are completed again in every program that a command starts. Only [programs without the C library](#54-programs-without-the-c-library) can start one without them.
 
 Everything else is handed on to bash as it is: arguments, descriptors, working directory, umask, limits, signals, process group and terminal.
 
@@ -288,7 +288,7 @@ For 32-bit programs, the loader prints that the library cannot be loaded, and go
 
 All messages begin with `llsh: `. They go to the standard error of llsh, and not of the program. So a command does not lose them with `2>/dev/null` or in a pipe, and does not find them in the output that it reads from a program. Exit status, output and `errno` of a program are not changed.
 
-In an interactive shell, a message appears when the program has ended. Otherwise all messages appear when bash has ended, below the output of the command, also those for programs that still run in the background. What is refused to such a program later is not reported.
+In an interactive shell, a message appears when the program has ended, or, if bash itself was refused, when the line is done. Otherwise all messages appear when bash has ended, below the output of the command, also those for programs that still run in the background. What is refused to such a program later is not reported.
 
 A message says what was refused, to which program, why, and what can be done:
 
@@ -310,9 +310,9 @@ A message says what was refused, to which program, why, and what can be done:
 | a withheld variable is asked for with `getenv` | `llsh: withheld: $NAME (PROGRAM). RULES:LINE denies it.` |
 | a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If this is needed, ask the user to change this rule.` If the rule file replaces the default, the message says so: `RULES:LINE replaces the default for PROGRAM.` |
 | the same, and a `deny outside` line is the reason | `llsh: PROGRAM ran without additional rights. RULES:LINE denies them for the arguments ARGUMENTS.` |
-| a program with a rule did not get a variable that is set differently in the environment of the agent, or not at all. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get $NAME. No rule passes it on. If this is needed, ask the user to add it to RULES.` |
+| a program with a rule did not get a variable that is set differently in the environment of the agent, or not at all. `PATH`, `PWD`, `OLDPWD`, `SHLVL`, `_`, and what llsh [adds itself](#42-environment) do not count | `llsh: PROGRAM did not get $NAME. No rule passes it on. If this is needed, ask the user to add it to RULES.` |
 
-`RULES` is the rule file. Paths below the home directory begin with `~/`. PLACES are the repository or directory in which llsh was started, the directories of the rule file and of `--add-dir`, and `/tmp`. DIRECTORY is the git repository in which PATH lies. If there is none, it is the directory above PATH, or, for a new directory in the home directory, PATH itself.
+`RULES` is the rule file. Paths below the home directory begin with `~/`. PLACES are the repository or directory in which llsh was started, the directories of the rule file and of `--add-dir`, and `/tmp`. The other places that are always open, such as the download directories, are left out. DIRECTORY is the git repository in which PATH lies. If there is none, it is the directory above PATH, or, for a new directory in the home directory, PATH itself.
 
 In an interactive shell, the messages speak to the user. In place of "ask the user to add LINE to RULES", they say `leave this shell and add LINE to RULES`, and for a directory `leave this shell and start "llsh --add-dir DIRECTORY", or add LINE to RULES`. In place of "ask the user to do it", they say `leave this shell and do it in bash`.
 
