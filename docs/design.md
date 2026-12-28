@@ -276,7 +276,7 @@ Some programs do not try, but ask first, as with `test -w`. The kernel answers `
 
 Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, there is a line in any case.
 
-A withheld environment variable is not an error that a program could report. It is simply not there. If a program asks for one with `getenv`, the library knows it, and there is a line. Python and some others read all variables at once. For them, the variable `LLSH_WITHHELD` contains the names of those that were left out, so that `env` shows the reason.
+If the user withholds a variable with a `deny env` line, a program that asks for it with `getenv` gives a line as well. bash, Python and some others read all variables at once, and give none. No default rule withholds a variable.
 
 ## 7. The rules
 
@@ -316,7 +316,7 @@ And commands can change the permissions of a file where they can write. Below an
 
 **The usual logins are named in addition.** Permissions alone have two gaps. A file such as `~/.netrc` is often written by hand, and stays open to everybody. And a user who sees that a file cannot be read may change its permissions, which opens it to commands, and to the other users of the machine. The default rules therefore name the usual places. This list does not have to be complete, because it is the second layer.
 
-**Variables have no permissions.** The default rules withhold those with a name such as `*_TOKEN`. If they are set in `~/.bashrc` or `~/.profile`, this does not help: these files can be read.
+**Variables are not withheld.** Commands get the whole environment of the agent (C3). Whoever gives a variable to the agent usually wants programs to have it. And a missing variable is no error that a program could report: a test would say that no key is set, and nobody would know why. This is the third case that llsh is to end. A login in a variable is therefore in reach of commands. A user who does not want this keeps it out of the environment of the agent, or writes a `deny env` line.
 
 llsh does not remember that a file was closed before its permissions changed. It would then have rules that no file shows.
 
@@ -362,6 +362,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
 | read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are. With a umask of 027 or 077, also in the hidden ones | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
+| read a login in a variable of the agent, such as `GITHUB_TOKEN` | see [above](#72-what-commands-cannot-read). A `deny env` line withholds it |
 | read a login in a repository or in `~/.cache`, such as `.env` or `~/.cache/huggingface/token` | commands work there, and nothing can be left out, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile, or has a repository such as `~/bin`, and an agent works in it. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh. The settings in a repository can bring this about: those of Claude Code win over the settings of the user, also for the shell. A command can write them, and so can the author of the repository | see [above](#75-how-a-command-gets-to-llsh). Only [managed settings](usage.md#claude-code) of the agent prevent it |
@@ -404,7 +405,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | Requirement | State | Weight | Where, and what is missing |
 |---|---|---|---|
 | [Goal](requirements.md#2-the-goal): no damage by a mistake | met | | 3.2, 3.5. What a command can still do is in 8 |
-| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: a withheld variable in Python, a closed file in a program written in Go, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
+| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why. The most frequent one: a program written in Go is refused a file, and says only "permission denied" with the path. The others are among the [differences](spec.md#7-differences-from-bash) |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | light | 4.1, 4.2. Missing: `/usr/bin/ssh` started with its path by a program [without the C library](spec.md#54-programs-without-the-c-library) |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
@@ -422,7 +423,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | E3 instead of the built-in sandbox | met | | 7.5 |
 | E4 the agent outside, with its own rules | partly | medium | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent. Missing: llsh cannot see whether the user has set these rules up. For Codex this is a [hook](usage.md#codex-cli), and it counts more there: without the hook, or without the consent of the user to it, the file tool of Codex can change every file without asking, which its sandbox prevents today. This would be severe, so usage.md says how to check it |
 | E5 other agents keep their limits | met | | 4.4 |
-| P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository or in `~/.cache`, and those of `gh` and `ssh`, see 8 |
+| P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository, in `~/.cache` or in a variable, and those of `gh` and `ssh`, see 8 |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
 | P3 network without a limit, sandbox of Claude Code as an addition | met | | 5.4, and the [settings](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows, and which permissions files show there. Other processors than x86-64 are not considered |

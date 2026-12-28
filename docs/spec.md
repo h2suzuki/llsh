@@ -92,7 +92,7 @@ Both files are read for each call of llsh. An interactive shell keeps the rules 
 | `allow write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect. If a single file is meant, `sed -i` and editors that replace the file are refused |
 | `allow read PATH` | they can read this file, or everything below this directory, although it would be closed. The path can be a pattern as in `glob(7)` |
 | `allow connect SOCKET` | they can connect to this unix socket, or to those below this directory. The path can be a pattern |
-| `allow env $NAME...` | they get these environment variables, although they would be withheld. The names can be patterns |
+| `allow env $NAME...` | they get these environment variables, although a `deny env` line names them as well. The names can be patterns |
 | `allow outside PROGRAM [ARGUMENTS]` | this program with these arguments runs outside their cage, and gets more than they do: what the indented lines below say |
 | `deny write PATH` | they cannot write there or below, although a default would allow it |
 | `deny read PATH` | they cannot read this file or the files below this directory. They still see that these exist, with name, size and time. The path can be a pattern |
@@ -184,7 +184,7 @@ An agent starts llsh anew for each command. If the agent itself changes its dire
 
 **What the permissions close.** Some tools close a file to *others* because it is private: it has no right to read, or for a directory, no right to read or to search. Such a file or directory of the user is closed to commands as well, if its name begins with a dot and it lies in the home directory, or if it lies up to three levels below such a directory. This decides only where no line says something about reading: an `allow read` line for the file, or for a directory above it, opens it. The permissions of `~/.config`, `~/.local`, `~/.local/share` and `~/.local/state` themselves do not count. Many programs share these directories, and they are often closed as a whole. llsh looks at what is in them. And if llsh is started with a umask that closes new files to others, such as 027 or 077, the permissions close nothing, because every file has them. Then only lines count, and `llsh --rules` says so.
 
-**The default rules.** They are in [`defaults.conf`](../defaults.conf): the download directories of package managers, the usual logins, the names of variables that contain a login, and the rules for `ssh`, `gh`, `lsof`, `fuser` and `ss`.
+**The default rules.** They are in [`defaults.conf`](../defaults.conf): the download directories of package managers, the usual logins, and the rules for `ssh`, `gh`, `lsof`, `fuser` and `ss`.
 
 ## 4. What a command can do
 
@@ -222,13 +222,12 @@ If an entry of a directory that contains a closed path is replaced or added, com
 
 ### 4.2 Environment
 
-A command gets the environment of the agent without the withheld variables. llsh adds these:
+A command gets the environment of the agent, except for variables that a `deny env` line withholds. No default rule does this. llsh adds these:
 
 | Variable | Value |
 |---|---|
 | `LD_PRELOAD` | the library |
-| `LLSH` | the names of the programs that have a rule, for the library |
-| `LLSH_WITHHELD` | the names of the withheld variables that the agent has |
+| `LLSH` | the names of the programs that have a rule, and of the withheld variables, for the library |
 | `ASAN_OPTIONS` | `verify_asan_link_order=0` in addition to its value. Programs with the address sanitizer of GCC do not start behind another library without it |
 | `HISTFILE` | `/dev/null`, so that an interactive bash does not try to write its history |
 
@@ -306,7 +305,7 @@ A message says what was refused, to which program, why, and what can be done:
 | another service is refused, for example one that runs as root | `llsh: refused: connect to PATH (PROGRAM). This service is not open to commands. Ask the user to do it.` |
 | another process is refused | `llsh: refused: look into process NUMBER (PROGRAM). It was not started by this shell. "lsof -p NUMBER" shows its files and its directory.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
-| a withheld variable is asked for with `getenv` | `llsh: withheld: $NAME (PROGRAM). The name looks like a login. If this is needed, ask the user to add "allow env $NAME" to RULES.` |
+| a withheld variable is asked for with `getenv` | `llsh: withheld: $NAME (PROGRAM). RULES:LINE denies it.` |
 | a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If this is needed, ask the user to change this rule.` If the rule file replaces the default, the message says so: `RULES:LINE replaces the default for PROGRAM.` |
 | the same, and a `deny outside` line is the reason | `llsh: PROGRAM ran without additional rights. RULES:LINE denies them for the arguments ARGUMENTS.` |
 | a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get $NAME. No rule passes it on. If this is needed, ask the user to add it to RULES.` |
@@ -346,7 +345,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | Windows programs in WSL | refused by the default rule `deny connect /run/WSL` |
 | a hard link from a writable directory to a file outside | `Invalid cross-device link` |
 | a program that uses the seccomp notification itself | `Device or resource busy` |
-| `env`, and a program that looks for a login in a variable | a variable with a name such as `*_TOKEN` is missing, see [section 4.2](#42-environment). A program that asks with `getenv` gives a message. Others, such as Python, do not |
+| a program that needs a variable which a `deny env` line of the user withholds | does not get it. If it asks with `getenv`, there is a message. bash and Python read all variables at once, and give none |
 | a program written in Go that says where it has found `ssh`, `gh` or another program with a rule | names a link of llsh, see [section 5.4](#54-programs-without-the-c-library) |
 | the history of an interactive bash | is empty, and is not saved |
 
