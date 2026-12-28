@@ -363,6 +363,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | send what it can read to any server, and use every service on a network port | llsh does not limit the [network](#54-the-network) |
 | see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the times of a file, or the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
+| read, change and delete what the user's own programs keep in `/tmp`, `/var/tmp` and `/dev/shm`, such as the sockets of tmux and `ssh-agent` | too many programs need these directories. Another user could not do it, because the kernel looks at the owner of a file there. Landlock cannot. A directory for commands only, in `TMPDIR`, would not help: many programs write `/tmp` as a fixed name |
 | read a login in a file that every user can read and that no rule names, also in `~/.bashrc` or `~/.profile`, or in a file outside the hidden directories, whatever its permissions are. With a umask of 027 or 077, also in the hidden ones | the permissions say what is private, see [the rules](#72-what-commands-cannot-read) |
 | read a login in a variable of the agent, such as `GITHUB_TOKEN` | see [above](#72-what-commands-cannot-read). A `deny env` line withholds it |
 | read a login in a repository or in `~/.cache`, such as `.env` or `~/.cache/huggingface/token` | commands work there, and nothing can be left out, see [Files](#32-files) |
@@ -406,19 +407,19 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 
 | Requirement | State | Weight | Where, and what is missing |
 |---|---|---|---|
-| [Goal](requirements.md#2-the-goal): no damage by a mistake | met | | 3.2, 3.5. What a command can still do is in 8 |
+| [Goal](requirements.md#2-the-goal): no damage by a mistake | partly | medium | 3.2, 3.5. Missing: what lies in `/tmp`. `rm -rf /tmp/*` also deletes what the user's own programs have there, which is seldom more than temporary files and sockets. The rest is in 8 |
 | [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why. The most frequent one: a program written in Go is refused a file, and says only "permission denied" with the path. The others are among the [differences](spec.md#7-differences-from-bash) |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | light | 4.1, 4.2. Missing: `/usr/bin/ssh` started with its path by a program [without the C library](spec.md#54-programs-without-the-c-library) |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
-| B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule. And other [differences](spec.md#7-differences-from-bash) |
+| B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule once, which the refusal names. If it is refused, `git worktree add` leaves the new branch behind. llsh creates the directories of the default rules, such as `~/go/pkg`, also for a user who has no Go. And other [differences](spec.md#7-differences-from-bash) |
 | B3 no `sudo` | met | | 3.3 |
 | C1 precise rules | met | | 4.3, and the [syntax](spec.md#32-arguments) |
 | C2 `gh` | partly | medium | 2.2, 4.3. Missing: a command that is out for the login gets it through `gh`, see 8 |
 | C3 environment | met | | 4.3 |
 | C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. For the system bus, a default rule prevents this. For others, such as PostgreSQL, the user has to add a line. Datagrams. Both in 8 |
 | C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
-| C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, the system bus, `ssh`, `lsof` and two similar programs, and the subcommands of `gh` and `systemctl`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
+| C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, the system bus, `ssh`, `lsof` and two similar programs, and the subcommands of `gh` and `systemctl`. It also knows how git connects worktrees. What is missing there needs one line of the user: the downloads of pnpm, bun, Maven, Gradle and others, and a new subcommand of `gh` |
 | D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
 | E2 every agent, no MCP | partly | medium | 7.5. Claude Code and Codex hand their commands over. For `agy` it is not certain. The settings in a repository can switch llsh off, see 8. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
@@ -428,11 +429,11 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | P1 logins out of reach | partly | medium | 3.2, 7.2. Missing: logins in files that every user can read and that no rule names, those in a repository, in `~/.cache` or in a variable, and those of `gh` and `ssh`, see 8 |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
 | P3 network without a limit, sandbox of Claude Code as an addition | met | | 5.4, and the [settings](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
-| L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows, and which permissions files show there. Other processors than x86-64 are not considered |
+| L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. The kernels of 24.04 and 26.04 have everything that llsh needs, and Ubuntu sets `ptrace_scope` to 1. The kernel of WSL 2 [has Landlock](https://learn.microsoft.com/windows/wsl/kernel-release-notes), and is new enough from its line 6.6 on. Not known: whether it has `unix_diag`. If not, llsh does not start there. Whether Landlock works on the drives of Windows, and which permissions files show there. Other processors than x86-64 are not considered |
 | L2 home directory | met | | 7 |
-| L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. llsh looks through a part of the home directory for closed files at each call. Each change of permissions, and each signal, takes a way through the broker. This counts when an archive with many files is unpacked |
+| L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. llsh looks through a part of the home directory for closed files at each call. Each change of permissions, and each signal, takes a way through the broker. This counts if a command does it for many files |
 | L4 independent | met | | 7 |
-| L5 simple | open | medium | [Services](#5-services) make up most of the design, and the broker decides about three kinds of system calls. `prctl`, the address sanitizer and `SHLVL` have a treatment of their own. It is not shown that this cannot be simpler |
+| L5 simple | open | medium | [Services](#5-services) make up most of the design, and the broker decides about three kinds of system calls. `prctl`, the address sanitizer, `SHLVL` and programs written in Go have a treatment of their own. It is not shown that this cannot be simpler |
 | L6 a complete project | open | | the documents are there, the program is not |
 | R1, R2 release | open | | the [tests](spec.md#8-tests), and the lines above |
 
