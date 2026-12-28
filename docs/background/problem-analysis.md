@@ -68,7 +68,7 @@ A requirement answers eleven causes. The other three, 7, 8 and 12, lie wholly or
 | 1 invisible place | 3 | answered |
 | 2 text decides | 3, 6, 7 | answered |
 | 3 failure without a cause | 5 | answered. For the design this means: a message names what the sandbox has refused, and does not blame it for other errors |
-| 4 different world | 3, 4 | answered |
+| 4 different world | 3, 4 | answered: a world that looks different invites mistakes. Which of the traces have to go is left to the design |
 | 5 commands that cannot work inside | 6, 7, 8, 9, 19 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
 | 6 rules change | 6, 12, 19 | answered: the rules belong to llsh and not to the agent |
 | 7 several judges | 6, 7, 12 | the sandbox: answered. The hooks belong to the configuration of the user, and the automatic mode to the agent. Both remain |
