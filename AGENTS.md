@@ -1,11 +1,21 @@
 # For agents that work on this repository
 
-[docs/requirements.md](docs/requirements.md) says what llsh has to achieve. Read it first. [docs/design.md](docs/design.md) is the present design with its reasons, and [docs/spec.md](docs/spec.md) its exact behaviour. The design is not finished: [what is missing](docs/design.md#what-is-missing) has to be solved before anything is implemented.
+Each document answers one question. Write a fact only where it belongs, and link to it from elsewhere.
 
-- **Check every proposal against all requirements,** not only against the latest question or finding. A proposal that misses one is not ready to be shown.
-- **A condition that is not in the requirements is a choice of the design.** Change it yourself, with the reason. Do not present it as a requirement, and do not ask the maintainer to give it up.
-- **Keep it small.** If a defect seems to need a new mechanism, a new setting or a special case for one program, stop. Say so in the pull request, and propose to change the design.
-- **The maintainer decides.** What you have chosen is a proposal until it is merged. Do not write that something is decided, accepted or approved. Name the choices in the description of the pull request, with the reason and the alternative.
-- **Documents describe the present.** No history: no earlier versions, no attempts, no test logs, nothing that a reader cannot find in this repository. The reason for a change belongs in the commit message. The exception is `docs/background/`, which keeps where the requirements come from.
-- **No agent is special.** Write for every agent that uses a shell. What concerns a single one belongs in the table in [docs/agents.md](docs/agents.md#connecting-an-agent).
-- **There is one first release, and it is complete.** Do not plan stages, and do not leave parts of the specification for later.
+| Question | Document |
+|---|---|
+| What is this, and how do I try it? | [README.md](README.md) |
+| Why does it exist, and what has to be true in the end? | [docs/requirements.md](docs/requirements.md) |
+| How is it built, and why so? | [docs/design.md](docs/design.md) |
+| What exactly does it do, as seen from outside? | [docs/spec.md](docs/spec.md) |
+| What do I set up for my agent and my work? | [docs/usage.md](docs/usage.md) |
+| What may commands do on my machine? | [llsh.conf](llsh.conf) |
+
+The causes A to E of the [problem](docs/requirements.md#12-why-it-happens) are the thread through all of them.
+
+- **Check a proposal against all requirements,** not only against the latest finding.
+- **If a defect seems to need an exception, a new setting or a special case for one tool, change the design instead.**
+- **What you have chosen is a choice.** Give the reason. Do not call it decided or accepted; the maintainer decides by merging.
+- **Write about the present.** No earlier versions, no attempts, nothing that is not in this repository. The reason for a change belongs in the commit message.
+- **Write simple English,** for every agent and not for one. Use the same word for the same thing: command, sandbox, broker, library, rule.
+- **One change is one commit.**
