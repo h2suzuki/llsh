@@ -35,6 +35,8 @@ There is one rule file, and its place depends on `PREFIX`:
 
 llsh decides by its own place: if its program file is in the home directory of the user, it reads `~/.config/llsh.conf`, and otherwise `/etc/llsh.conf`.
 
+llsh itself writes only in `~/.local/state/llsh`, where it keeps a directory for [programs without the C library](#54-programs-without-the-c-library), and creates the directories of `allow write DIRECTORY/` lines.
+
 The program and the library are written in C and use only the C library.
 
 ## 2. Command line
@@ -273,9 +275,10 @@ It has all open descriptors, the working directory, the umask, the limits, the p
 
 ### 5.4 Programs without the C library
 
-The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it or do not use its functions. They are confined like all others, with these differences:
+The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. A program that is linked statically does not load it, and a program written in Go does not use it for files and for starting programs, however it is linked. llsh reads from the program file whether it is one of these. They are confined like all others, with these differences:
 
-- If such a program itself starts a program with a rule, the rule does not apply. `gh` then runs as an ordinary command, and says that it cannot read its configuration. `ssh`, started by `git-lfs` for example, does not find its keys.
+- If such a program starts a program with a rule by its name, the rule applies as everywhere: `git-lfs` starts `ssh`, and `ssh` finds its keys. For this, `PATH` in such a program begins with `~/.local/state/llsh/outside`, a directory of llsh with one link for each name that has a rule. This is also so if the program has a rule itself, such as `gh`. Which program a name stands for is decided without this directory, as in [section 5.1](#51-which-program). All other programs do not have it in their `PATH`, also if one of these starts them.
+- If such a program starts another one by its path, as `/usr/bin/ssh`, a rule does not apply. `ssh` then runs as an ordinary command, and does not find its keys.
 - They give no message if a file is refused for reading or writing. They name the path in their own message, which can be compared with `llsh --rules`. `access` says yes to them, although the attempt is refused.
 
 For 32-bit programs, the loader prints that the library cannot be loaded, and goes on.
@@ -344,6 +347,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | a hard link from a writable directory to a file outside | `Invalid cross-device link` |
 | a program that uses the seccomp notification itself | `Device or resource busy` |
 | `env`, and a program that looks for a login in a variable | a variable with a name such as `*_TOKEN` is missing, see [section 4.2](#42-environment). A program that asks with `getenv` gives a message. Others, such as Python, do not |
+| a program written in Go that says where it has found `ssh`, `gh` or another program with a rule | names a link of llsh, see [section 5.4](#54-programs-without-the-c-library) |
 | the history of an interactive bash | is empty, and is not saved |
 
 ## 8. Tests
@@ -352,8 +356,8 @@ These commands work in bash and not in llsh, because of the protection or becaus
 
 | Group | What is compared |
 |---|---|
-| **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
-| **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
+| **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python, Node, and a program written in Go. The decision, the output and the status are the same |
+| **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees, over ssh and with LFS, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
 | **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for a worktree, for the home directory, and from a command. Each kind of line that opens a directory, with something protected in it. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines, and each row of the table for `gh` in 3.1. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once, also with `2>/dev/null` and in a pipe. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. For Codex, also the hook: `apply_patch` as a tool is refused, and as a command it changes only what a command can change. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |

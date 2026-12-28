@@ -183,6 +183,8 @@ A process in the cage cannot get more rights. The program has to be started by s
 4. The messenger sends the path, the arguments, the environment, the working directory, the umask and the limits, and all open descriptors.
 5. The broker decides. If an `allow outside` line matches, it starts the program and returns its exit status, with which the messenger ends. If none matches, the messenger starts the program as an ordinary command. If the program then fails, the messenger says that no rule has matched.
 
+**Programs without the C library** do not reach step 2. Programs written in Go are the most frequent ones. They look for a program in `PATH`, and this gives a second way: the library, or the keeper, sees from the file which it starts that it is such a program, and puts a directory at the head of its `PATH`. There, every name with a rule leads to the messenger. The rest is the same. In all other programs, the directory is taken out again, so that `which gh` says what it says in bash.
+
 The broker accepts such a request from every process in the cage, and decides from what it receives. If a program avoids the library, it does not get more: `gh` then runs as an ordinary command, without its login.
 
 ### 4.3 What the program gets, and what it does not
@@ -386,7 +388,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 | the broker beside bash | cannot read where a command connects, see [Processes](#34-processes) |
 | closing all unix sockets | breaks test databases, build daemons and Python's `multiprocessing` |
 | the broker as an MCP server or a daemon | needs setup in each agent (E2), and is one more thing that can be attacked (P2) |
-| a directory at the head of `PATH` with stand-ins for `gh` and others, instead of the library | is passed by with `/usr/bin/gh`, and changes what `which gh` says (cause B) |
+| a directory at the head of `PATH` with stand-ins for `gh` and others, instead of the library | is passed by with `/usr/bin/gh`, and changes what `which gh` says (cause B). llsh does it only [where the library does not work](#42-how-the-request-reaches-the-broker) |
 | deciding about programs in the kernel, with a filter for `exec` | the filter can refuse a program, but cannot start another one in its place |
 | a line `allow directory` for a place with work | says the same as `allow read` and `allow write` together, and these are more precise |
 | the directory of the agent, instead of the one of llsh, as the place where commands can write | llsh would have to know who started it. An agent that serves several projects, or adds a repository while it runs, does not stand where it works |
@@ -404,7 +406,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | [Goal](requirements.md#2-the-goal): no damage by a mistake | met | | 3.2, 3.5. What a command can still do is in 8 |
 | [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: a withheld variable in Python, a closed file in a program written in Go, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
-| A2 program and arguments | partly | medium | 4.1, 4.2. Missing: `gh` or `ssh` started by a program [without the C library](spec.md#54-programs-without-the-c-library), for example one written in Go |
+| A2 program and arguments | partly | light | 4.1, 4.2. Missing: `/usr/bin/ssh` started with its path by a program [without the C library](spec.md#54-programs-without-the-c-library) |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
 | B2 no new trouble | partly | medium | 3.1: owners do not change. Missing: work beside the repository, such as a new worktree or a clone, needs a rule. And other [differences](spec.md#7-differences-from-bash) |
 | B3 no `sudo` | met | | 3.3 |
