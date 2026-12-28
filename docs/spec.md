@@ -141,9 +141,23 @@ llsh never starts a command outside the cage because of an error.
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 
-The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in a `can write` line, and in `/dev` and `/proc`. Elsewhere, the attempt fails with `EACCES`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
+The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in a `can write` line, and in `/dev` and `/proc`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
 
-Every refused access to a file fails with `EACCES`, never with `EROFS`, because no file system is mounted in another way. There is one exception: a hard link between a writable directory and another place fails with `EXDEV`.
+A refused operation fails with one of these errors:
+
+| Operation | On a closed file | On another file outside the writable directories |
+|---|---|---|
+| read, execute | `EACCES` | is allowed |
+| overwrite, append, truncate | `EACCES` | `EACCES` |
+| delete, rename, move to a writable directory, replace by another file | `EACCES` | `EACCES` |
+| create a file, a directory or a link beside it | `EACCES` | `EACCES` |
+| make a hard link to it in a writable directory | `EXDEV` | `EXDEV` |
+| change permissions, owner, times or extended attributes | `EACCES` | `EACCES` |
+| list the directory, `stat` | is allowed | is allowed |
+| `access` for writing, as in `test -w` | says yes | says yes |
+| mount a file system | `EPERM` | `EPERM` |
+
+`EROFS`, "Read-only file system", never comes from llsh, because it mounts nothing. It shows that the file system itself is read-only, or that a sandbox based on mounts is active.
 
 If an entry of a directory that contains a closed path is replaced or added, commands that are already running cannot read it. This concerns only the entries of such directories, for example of the home directory.
 
