@@ -21,7 +21,7 @@ A *command* is every program that runs in the cage. A *call* is one start of lls
 |---|---|
 | `PREFIX/bin/llsh` | the program |
 | `PREFIX/lib/llsh/bin/bash` | a link to it, for agents that accept only a shell with a known name |
-| `PREFIX/lib/llsh/bash-env` | hands `bash -c` over to llsh, for agents that always start bash |
+| `PREFIX/lib/llsh/bash-env` | hands a bash that was started by the agent over to llsh |
 | `PREFIX/lib/llsh/llsh.so` | the library |
 | the rule file | at first [`llsh.conf`](../llsh.conf) from this repository. An existing file stays as it is |
 
@@ -44,8 +44,24 @@ The program and the library are written in C and use only the C library.
 | `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the cage |
 | `llsh --rules` | prints the rules in force, with patterns and links resolved, says which lines have no effect and why, and ends |
 | `llsh --explain PROGRAM [ARGUMENT...]` | prints what would happen to this program with these arguments, and the line that decides, and ends. The program is not started |
+| `llsh --bash-env` | prints the path of the file `bash-env`, and ends. If bash could not read this file, it prints nothing on standard output and ends with an error |
 
-The options count only as the first argument. If `llsh` is started by a command, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable.
+The options count only as the first argument. What `--rules` and `--explain` print is for people, and its form can change. If `llsh` is started by a command or by a program with a rule, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable. A program with `everything` has no cage. If it starts `llsh`, this is a new call, as if an agent had started it.
+
+**The hand-over.** An agent that starts bash itself gets the variable `BASH_ENV` with this value:
+
+```sh
+$(~/.local/bin/llsh --bash-env || kill -9 $$)
+```
+
+bash expands it when it is started for a command or a script, before it executes them. It then reads the file that llsh has named, and the file replaces bash by llsh, with the same command or script, the same arguments, and the options that are set, such as `-e` or `pipefail`. If llsh cannot be started, bash ends with `SIGKILL`, and no part of the command is executed. A login shell reads its profile before all this, outside the cage.
+
+llsh removes `BASH_ENV` from the environment of everything that it starts if it leads back to llsh.
+
+bash does not read `BASH_ENV` in these cases, and the command then runs without llsh:
+
+- it is interactive (`-i`), privileged (`-p`) or in POSIX mode, or was started under the name `sh`
+- `SHLVL` is not set, and its standard input is a socket or `SSH_CLIENT` is set. The agent therefore needs `SHLVL=1` as well
 
 ## 3. The rule file
 
@@ -238,8 +254,8 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
 | **C. Rules** | arguments and rules with the expected decision. What a program with a rule and its children can reach. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call |
-| **D. Messages** | a refusal of each kind gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
-| **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model |
+| **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
+| **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking and deleting, in each kind of place, also through links, second mounts and `/proc/NUMBER/root` |
 
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |

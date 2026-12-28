@@ -8,9 +8,13 @@ This document is for you if you have [installed](../README.md#install) llsh and 
 
 ## 1. Connect your agent
 
-Every agent needs two settings: llsh as its shell, and its own sandbox for commands switched off. One sandbox is enough, and two have two sets of rules.
+Every agent needs the same three things:
 
-The examples use `/home/ann`. Most settings do not know `~`, so write your own home directory in full.
+- **llsh as its shell.** Some agents have a setting for the shell. For the others, and as a safeguard for all, `BASH_ENV` makes bash hand its command over to llsh. If llsh is missing or the path is wrong, this value stops bash, and the command does not run. `SHLVL` is needed because bash would otherwise ignore `BASH_ENV` in some cases.
+- **Its own sandbox for commands switched off.** llsh takes its place. Otherwise llsh would run inside this sandbox, with all its problems, and there would be two sets of rules.
+- **No remains of the old sandbox.** Remove the hooks, skills and instructions that you have made only because of it. They would go on refusing commands and giving wrong advice. Hooks with another purpose can stay. If they are bash scripts, they run in the cage, too, and need a rule for what they write or read there.
+
+The examples use `/home/ann`. Settings for a path often do not know `~`, so write your own home directory in full. In the value of `BASH_ENV`, bash resolves the `~`. If you have installed llsh into `/usr/local`, write this in place of `~/.local` and `/home/ann/.local`.
 
 ### Claude Code
 
@@ -18,20 +22,28 @@ In `~/.claude/settings.json`:
 
 ```json
 {
-  "env": { "CLAUDE_CODE_SHELL": "/home/ann/.local/lib/llsh/bin/bash" },
+  "env": {
+    "CLAUDE_CODE_SHELL": "/home/ann/.local/lib/llsh/bin/bash",
+    "BASH_ENV": "$(~/.local/bin/llsh --bash-env || kill -9 $$)",
+    "SHLVL": "1"
+  },
   "sandbox": { "enabled": false }
 }
 ```
 
+Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes `/bin/bash` without a warning if the path is wrong.
+
+Claude Code tries to save the state of your shell in `~/.claude/shell-snapshots`, which it cannot do in the cage. It then starts a login shell for each command, which reads your profile. A login that your profile puts into a variable is then visible to commands, so keep logins out of it.
+
 ### Codex CLI
 
-Codex always starts the login shell of your account, so it cannot be given another one. If this is bash, bash can hand its commands over to llsh. In `~/.codex/config.toml`:
+Codex always starts the login shell of your account, so it cannot be given another one. This has to be bash. In `~/.codex/config.toml`:
 
 ```toml
 sandbox_mode = "danger-full-access"    # the sandbox of Codex is off; llsh takes its place
 
 [shell_environment_policy]
-set = { BASH_ENV = "/home/ann/.local/lib/llsh/bash-env" }
+set = { BASH_ENV = '$(~/.local/bin/llsh --bash-env || kill -9 $$)', SHLVL = "1" }
 ```
 
 ### Antigravity CLI (`agy`)
@@ -39,20 +51,20 @@ set = { BASH_ENV = "/home/ann/.local/lib/llsh/bash-env" }
 `agy` always starts bash as well. Start it with
 
 ```sh
-BASH_ENV=~/.local/lib/llsh/bash-env agy
+BASH_ENV='$(~/.local/bin/llsh --bash-env || kill -9 $$)' SHLVL=1 agy
 ```
 
 In `~/.gemini/antigravity-cli/settings.json`, set `"enableTerminalSandbox": false`, and do not use the mode `auto`, which switches the sandbox on.
 
 ### Another agent
 
-Look for a setting for the shell, and give it `~/.local/lib/llsh/bin/bash`. If there is none, start the agent with `BASH_ENV` as above. This works for every agent that runs its commands with `bash -c`.
+Look for its setting for the shell, and give it `~/.local/lib/llsh/bin/bash`. Start it with `BASH_ENV` and `SHLVL` as above. If there is no setting for the shell, this alone works for an agent that runs its commands with `bash -c`. It does not work if the agent starts `sh`, zsh, or an interactive bash (`bash -i`). Such an agent cannot be connected.
 
 ### Check it
 
-Ask the agent to run `touch ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. This also happens later if the path in the setting becomes wrong. No agent gives a warning, so repeat the check after an update.
+Ask the agent to run `touch ~/llsh-test`. It has to report a line that begins with `llsh: refused`. If the file is created instead, the agent does not use llsh, and its commands are not confined. No agent gives a warning about this, so repeat the check after an update.
 
-The setting for Claude Code is known to work with the versions 2.1.353 to 2.1.355. The one for Codex follows from its source code, and the one for `agy` from the report of a user. The [tests](spec.md#8-tests) for the release cover all of them.
+None of these settings has been tried with llsh, because it is not implemented yet. How Claude Code chooses its shell was examined with version 2.1.358. The setting for Codex follows from its source code, and the one for `agy` from the report of a user. The [tests](spec.md#8-tests) of llsh will cover all of them.
 
 ### The tools of the agent itself
 

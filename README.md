@@ -81,7 +81,7 @@ make install
 
 This puts llsh into `~/.local` and its rules into `~/.config/llsh.conf`. It does not need root. Open this file and change the first rule, `write ~/src/`, to the directory that contains your repositories. It cannot be the home directory itself, because the logins are there. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
 
-To install it for all users of a machine, use `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rules are in `/etc/llsh.conf`.
+To install it for all users of a machine, use `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rules are in `/etc/llsh.conf`. Write these paths into the settings of your agent.
 
 ## Try it, without an agent
 
@@ -102,12 +102,18 @@ For Claude Code, write this into `~/.claude/settings.json`, with your own home d
 
 ```json
 {
-  "env": { "CLAUDE_CODE_SHELL": "/home/ann/.local/lib/llsh/bin/bash" },
+  "env": {
+    "CLAUDE_CODE_SHELL": "/home/ann/.local/lib/llsh/bin/bash",
+    "BASH_ENV": "$(~/.local/bin/llsh --bash-env || kill -9 $$)",
+    "SHLVL": "1"
+  },
   "sandbox": { "enabled": false }
 }
 ```
 
-Then ask it to run `touch ~/llsh-test`. It has to report the same refusal as above.
+If llsh is missing, the second and third line stop every command. Without them, Claude Code would run its commands without llsh and without a warning.
+
+Remove hooks and instructions that you have made only because of the old sandbox. Then ask the agent to run `touch ~/llsh-test`. It has to report the same refusal as above.
 
 [docs/usage.md](docs/usage.md) has the settings for Codex, Antigravity (`agy`) and other agents. It also shows what to set up for typical work: pull requests, Docker, or an agent that calls another one.
 

@@ -257,9 +257,19 @@ The program contains no names of tools, services or agents. What concerns a part
 
 An agent that lets its user choose the shell gets llsh as its shell. Some agents accept only a program with a known name, so llsh is also there under the name `bash`.
 
-Other agents always start `/bin/bash -c "..."`. For them, llsh uses `BASH_ENV`: bash reads the file that this variable names before it executes the command. The file `bash-env` of llsh contains one step, `exec llsh -c "..."` with the same command. bash is thus replaced by llsh before the first word of the command is executed.
+Other agents always start `/bin/bash -c "..."` or `/bin/bash -lc "..."`. For them, llsh uses `BASH_ENV`: bash reads the file that this variable names before it executes the command. The file `bash-env` of llsh contains one step, `exec llsh -c "..."` with the same command. bash is thus replaced by llsh before the first word of the command is executed.
 
-In both ways, it is the agent that starts llsh. If its setting is wrong, commands run without llsh, and llsh cannot notice it. This is why [usage.md](usage.md#check-it) has a check.
+**Without llsh, no command may run.** If the path in its setting is wrong, Claude Code takes `/bin/bash` without a word, and commands would have all rights of the user. The settings for every agent therefore contain this value:
+
+```sh
+BASH_ENV='$(~/.local/bin/llsh --bash-env || kill -9 $$)'
+```
+
+bash expands it before it reads the file. If llsh is there, it prints the name of the file, and the command goes to llsh. If llsh is missing, bash ends before it executes the command, and prints that it has not found llsh. An agent that has llsh as its shell gets this in addition, so that a wrong path does not matter.
+
+This is for every bash that the agent starts, also for a hook that is a bash script. Such a hook runs in the cage.
+
+bash does not always read `BASH_ENV`. The [specification](spec.md#2-command-line) has the list. Two cases depend on how the agent itself was started, and `SHLVL=1` in the settings removes them. The others depend on how the agent starts its shell: if it starts `sh`, zsh or an interactive bash, and has no setting for the shell, it cannot be connected to llsh. Its commands then run without a cage, and nothing says so. The same is true if the settings of the agent do not mention llsh at all.
 
 ## 8. What llsh does not stop
 
