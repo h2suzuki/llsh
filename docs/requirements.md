@@ -18,7 +18,7 @@ These rules are for whoever works on the design:
 1. **The sandbox causes no failures and no retries.** An agent does not spend tokens on it. The measure is that these failures are gone, not that there are fewer.
 2. **The host stays within reach.** The agent can examine it and change it. What needs `sudo`, it asks the user to do. This is so today as well, and therefore not a problem of llsh.
 3. **Nothing invites mistakes.** Where a command runs does not depend on how it is written, and the agent never has to find out by trying.
-4. **What a command has made can be used afterwards.** No file comes into being that cannot be deleted from inside the sandbox.
+4. **No file comes into being that cannot be deleted from inside the sandbox.**
 5. **Error messages are helpful.**
 
 ## What runs outside
@@ -42,7 +42,7 @@ These rules are for whoever works on the design:
 16. **The first targets are Ubuntu 24.04 and 26.04.** That this includes WSL 2 is concluded from the fact that the maintainer works on it.
 17. **llsh is a command of its own.** It does not depend on the configuration repository of any user.
 18. **It is simple,** and so is its installation.
-19. **It has few settings, in a configuration file.** A new version of a tool does not need a new setting. git and ssh are not special. A list that corresponds to the excluded commands hints at a serious mistake in the design, and so do settings for something as ordinary as ssh. What runs outside still has to be named (8, 9).
+19. **It has few settings, in a configuration file.** A new version of a tool does not need a new setting. git and ssh are not special. A list that corresponds to the excluded commands hints at a serious mistake in the design, and so do settings for something as ordinary as ssh.
 20. **It is fast and small.** The language is chosen for this.
 
 ## Quality
