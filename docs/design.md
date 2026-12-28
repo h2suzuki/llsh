@@ -48,7 +48,7 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 +----------------------------------------------------------------------------------+
 ```
 
-1. "Start `gh` with `pr list`." The library asks, because `gh` has a rule. The broker starts it with what the rule gives it.
+1. "Start `gh` with `pr list`." The library asks, because `gh` has a rule. The broker starts it outside the cage of the commands, with what the rule gives it.
 2. "Connect to this socket." The kernel asks, for every program. The broker connects it if the rules allow it.
 
 | Part | Runs | Task |
@@ -58,9 +58,11 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 | **library** | in every program in the cage | passes programs that have a rule on to the broker, and explains refusals |
 | **rule file** | `~/.config/llsh.conf` | says what is allowed |
 
+*Outside* always means: not in the cage of the commands. A program gets there only through the broker, and only if a rule names it. It is then in a cage of its own, like `gh`, or in none if its rule says `everything`.
+
 The cage protects. The library only helps: a program without it can do less, not more.
 
-llsh and the broker are ordinary programs of the user. There is no daemon, and nothing needs root.
+llsh and the broker are ordinary programs of the user. There is no daemon, and nothing runs as root.
 
 ## 2. The way of a command
 
@@ -143,8 +145,9 @@ agent --- llsh --- broker --+-- bash --- commands                (cage)
                             +-- keeper --- gh --- what gh starts (cage of gh)
 ```
 
-- **llsh** waits for bash and ends with it, because the agent waits for llsh. The **broker** stays as long as a command runs in the background. It is in a process group of its own, so that it survives when the agent stops the group of the command.
-- The broker is the parent of bash for one reason: to decide about a `connect`, it has to read the address from the memory of the calling process, and Ubuntu allows this only to an ancestor ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). Being the parent gives bash nothing. The cage and the environment go from parent to child, never back.
+- **llsh** waits for bash and ends with it, because the agent waits for llsh.
+- The **broker** stays as long as a command runs in the background. It is in a process group of its own, so that it survives when the agent stops the group of the command.
+- **The broker is above bash, and not beside it.** To decide about a `connect`, the broker has to read the address from the memory of the calling process. Ubuntu allows this only to an ancestor of the process ([Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html)). llsh is an ancestor, too, but it ends with bash, while a command in the background still connects. So there has to be another process between the two. bash gets nothing from it, because the cage and the environment go from parent to child and never back. For starting `gh` alone, a place beside bash would do.
 - A **keeper** is a small process of llsh above each program with a rule. It puts the program into its cage and reports its status.
 - Broker and keeper adopt the processes below them whose parent has ended (`PR_SET_CHILD_SUBREAPER`), and stay until the last one has ended. So a daemon does not leave its place in this tree. The tree says who a process is: a *command*, if the nearest process of llsh above it is a broker, and part of a program with a rule, if it is a keeper.
 
@@ -183,7 +186,7 @@ The cage for `gh`, and naming what is safe, replace a list of dangerous options,
 
 ### 4.4 Programs without a cage
 
-A rule can contain the line `everything`. The program then runs on the host as if the user had started it. This is for programs to which a cage does not apply:
+A rule can contain the line `everything`. The program then has the rights of the user, except that setuid programs do not work. This is for programs to which a cage does not apply:
 
 - `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. These programs show information or stop processes, which commands can do as well. `ss` can also write a file, so its rule names only the options that show something. The rule file that comes with llsh contains them.
 - another agent, which your agent starts for a part of the work. It has its own limits, or its commands go through llsh again if it is connected to it.
@@ -202,16 +205,19 @@ makes the tmux server start `cat`. The server is not in the cage, so `cat` is no
 
 ### 5.2 Which services are open
 
-These services protect themselves. They let their own user in, and nobody else. The mistake is only that a command of the agent *is* this user. llsh corrects this with a simple question: **could any other user of the machine connect here?** The permissions of the socket and of the directories above it give the answer, as they do for other users.
+These services protect themselves. They let their own user in, and nobody else. The mistake is only that a command of the agent *is* this user. It should be seen as somebody with fewer rights.
+
+The kernel has no such identity for a part of a user ([Alternatives](#9-alternatives) shows what comes close). So llsh asks, for every connection, the question that this identity would answer: **could any other user of the machine connect here?** The permissions of the socket and of the directories above it give the answer, as they do for other users. A service of the user stays closed even if they let others in, because it would take the command for its user.
 
 - tmux, `systemd --user`, the keyring and a rootless Docker keep their sockets in directories of the user. They are closed. The socket of an ordinary Docker is for the group `docker`, so it is closed as well.
-- The name service, the log and the system bus are there for everybody. They are open, and `systemctl status` works.
+- The name service, the log and the system bus run as another user and are there for everybody. They are open, and `systemctl status` works.
+- A socket in the abstract namespace has no permissions. It is open if its server runs as another user.
 - A server that a command has started is open, although other users could not connect. Test databases, build daemons, and a tmux of the agent work without a rule, also from one command to the next.
 - A `connect` line opens a service of the user. It works only if the path does not lead through a directory that commands can write. A command could otherwise put another socket in its place.
 
 This needs no list of services, and a new one falls into the right group by itself. The [specification](spec.md#43-services-and-network) has the exact conditions.
 
-A service on a network port cannot see which user connects, so it treats all users alike, and commands can reach it.
+A service on a network port cannot see which user connects. It treats all users alike, and commands can reach it. If it lets everybody in, closing the entrance is [its own task](requirements.md#5-not-the-task-of-llsh).
 
 ### 5.3 How a connection is judged
 
@@ -219,10 +225,18 @@ The kernel stops `connect` and tells the broker. The broker
 
 1. takes a copy of the address and of the socket from the calling process,
 2. opens the socket file, so that it cannot be exchanged any more,
-3. asks the kernel which socket listens there and to which user it belongs (`unix_diag`), and looks whether a process below one of the user's brokers holds it,
+3. asks the kernel which socket listens there and to which user it belongs (`unix_diag`), and looks whether a [command](#34-processes) of the same user holds it,
 4. makes the connection itself, or answers `EACCES`.
 
 It makes the connection itself, with its own copy, because the program could otherwise change the address after the decision. Every connection has a thread of its own, so that a slow one does not hold up the others. The server sees a process named `llsh-broker` at the other end, by which it can tell a command of an agent from its user.
+
+This is the most complex part of llsh. It is there for one requirement, that a service is open only as far as a rule says (C4).
+
+### 5.4 The network
+
+llsh does not limit the hosts to which a command connects. This is a choice of the design, and it is looser than the sandbox of Claude Code. That one, by default, asks the user before a command connects to a host that has not been allowed. With llsh, a command can send what it can read to any host.
+
+The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The two ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). And the broker sees addresses, but not the names in the list.
 
 ## 6. Explaining refusals
 
@@ -279,27 +293,36 @@ These ways stay open. The first four matter most.
 
 | A command can | because |
 |---|---|
-| write something that runs without llsh later. The user runs a Makefile. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks | the agent and the user work in the same files as the commands. If these files were protected, `git config` and similar commands would fail, which is what happens today |
-| send what it can read to any server, and use every service on a network port | llsh does not filter the network. A list of permitted servers would be incomplete every day, and each gap would be a failure of the kind that llsh is to end |
+| send what it can read to any server, and use every service on a network port | llsh does not limit the [network](#54-the-network) |
+| change the permissions and times of the user's files, as with `chmod -R 000 ~`, and see their names and sizes | Landlock does not cover this |
+| stop the user's processes | a server of an earlier command has to be stopped as well, and the kernel sees no difference |
+| read a login that no rule names, also in `~/.bashrc` or `~/.profile` | logins are hidden by name, see [the rule file](#7-the-rule-file) |
+| read a login below a `write` directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
+| write something that runs outside the cage later. For example, the user runs a Makefile. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
+| run with all rights of the user, if the agent does not start llsh | see [above](#71-how-a-command-gets-to-llsh) |
 | get the login of `gh` on purpose: from `gh auth git-credential`, or from a program that `gh` starts, such as `PAGER` or a line in `.git/config` | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. If the agent must not have a right at GitHub, use a login without this right |
+| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. `hide` closes such a service |
 | do what the user has opened: with Docker, reach every file of the user; with the `ssh-agent`, log in wherever the key is accepted; with a program that has `everything`, what the options of this program can do | a rule gives what it says |
 | read what the user types in another terminal while it runs, and write there | the terminals belong to the same user, and programs such as tmux need to open new ones |
-| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. `hide` closes such a service |
-| read a login that no rule names, and one that lies below a `write` directory, such as `~/.cache/huggingface/token` | see [the rule file](#7-the-rule-file), and [Files](#32-files): below a `write` directory, nothing can be left out |
-| change the permissions and times of the user's files, see their names and sizes, and stop the user's processes | Landlock does not cover the first two. The third is needed to stop a server of an earlier command |
 | send a datagram to a unix socket without `connect` | the filter does not see the address |
+
+The tools of the agent itself, with which it reads and edits files, are not commands. The same is true for programs that it starts without a shell, such as MCP servers. llsh does not see them, and the [settings of the agent](usage.md#the-tools-of-the-agent-itself) are their only limit.
 
 ## 9. Alternatives
 
 | Alternative | Why not |
 |---|---|
-| containers, virtual machines | the host is out of reach (B4) |
-| namespaces, as in bubblewrap | cause B. For an ordinary user, files of root belong to `nobody`. And unix sockets that are files stay reachable |
-| a separate user account for commands | services would be closed without any work of llsh, but files that commands create outside the prepared directories could not be deleted by the user (B2), and it needs root |
-| labels of AppArmor or SELinux | need root, and WSL 2 and Ubuntu do not offer the same one |
-| Landlock alone, without the broker for services | can judge unix sockets from Linux 7.1 on. Ubuntu 24.04 and 26.04 have older kernels. When all targets have it, it can replace the broker's part in [Services](#5-services) |
+| containers, virtual machines | the host is out of reach (B1) |
+| namespaces that an ordinary user can make, as in bubblewrap | cause B: files of root belong to `nobody`. And unix sockets that are files stay reachable |
+| a small program with the rights of root, which makes the namespaces and then gives its rights up | files of root keep their owner, and a hidden `/run` closes the services there. But it hides places and not services: a socket in the home directory, or one that appears later in `/tmp`, stays reachable. And a program with the rights of root that reads a file of the user is a new target (P2) |
+| a network namespace with a proxy that lets only named hosts through | see [The network](#54-the-network) |
+| a separate user account for commands | services would be closed without any work of llsh, but files that commands create outside the prepared directories could not be deleted by the user (B2) |
+| labels of AppArmor or SELinux | WSL 2 and Ubuntu do not offer the same one, and a label cannot look at the arguments of a program |
+| Landlock alone, without the broker for services | can judge unix sockets from Linux 7.1 on, but Ubuntu 24.04 and 26.04 have older kernels. It lets a command connect to servers in its own cage, and not to one that an earlier command has started |
+| the broker beside bash | cannot read where a command connects, see [Processes](#34-processes) |
 | closing all unix sockets | breaks test databases, build daemons and Python's `multiprocessing` |
-| the broker as an MCP server or a daemon | needs setup in each agent, and is one more thing that can be attacked (E2) |
+| the broker as an MCP server or a daemon | needs setup in each agent (E2), and is one more thing that can be attacked (P2) |
+| a directory at the head of `PATH` with stand-ins for `gh` and others, instead of the library | is passed by with `/usr/bin/gh`, and changes what `which gh` says (cause B) |
 | deciding about programs in the kernel, with a filter for `exec` | the filter can refuse a program, but cannot start another one in its place |
 | a changed bash | has to be maintained for each version, and does not see what other programs start |
 

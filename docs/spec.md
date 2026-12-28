@@ -153,10 +153,10 @@ A command gets the environment of the agent without the hidden variables. llsh a
 | `LD_PRELOAD` | the library |
 | `LLSH` | the names of the programs that have a rule, for the library |
 | `LLSH_HIDDEN` | the names of the hidden variables that the agent has |
-| `ASAN_OPTIONS` | `verify_asan_link_order=0`, if it is not set. Programs with the address sanitizer of GCC do not start behind another library without it |
+| `ASAN_OPTIONS` | `verify_asan_link_order=0` in addition to its value. Programs with the address sanitizer of GCC do not start behind another library without it |
 | `HISTFILE` | `/dev/null`, so that an interactive bash does not try to write its history |
 
-The first two are set again in every program that a command starts.
+`LD_PRELOAD`, `LLSH` and `ASAN_OPTIONS` are completed again in every program that a command starts.
 
 Everything else is handed on to bash as it is: arguments, descriptors, working directory, umask, limits, signals, process group and terminal.
 
@@ -168,16 +168,17 @@ A command can connect to a unix socket if one of these is true:
 2. a command of the same user holds the listening socket, no matter in which call it was started
 3. every other user could connect: the permissions of the socket and of all directories above it allow it to *others*, the listening socket belongs to another user, and no `hide` line names it
 
-Otherwise `connect` fails with `EACCES`. A program with a rule, and what it starts, are not commands in the sense of 2. They can connect to servers of commands and to those that they have started themselves.
+Otherwise `connect` fails with `EACCES`. This includes a server that the kernel does not find, such as one in another network namespace, unless a `connect` line names it. A program with a rule, and what it starts, are not commands in the sense of 2. They can connect to servers of commands and to those that they have started themselves.
 
-The network is that of the host. Nothing is filtered.
+The network is that of the host. No host and no port is refused.
 
 ### 4.4 Processes
 
 - llsh ends with the exit status of bash, or by the same signal. Processes in the background go on.
-- A command can see all processes, and can send signals as the user can. It can look into the memory and the open files only of processes of the same call.
+- A command can see all processes, and can send signals as the user can. It can look into the memory and the open files only of commands of the same call, and not of a program with a rule.
 - If the agent kills llsh, bash gets `SIGTERM`. If the agent kills the process group, the broker survives, and processes that have left the group go on. If the broker itself is killed, commands that still run cannot connect any more.
 - No command gets more rights than the user, not even through a setuid program.
+- Four system calls behave differently. `io_uring_setup`, and `connect` of the 32-bit and x32 interfaces, fail with `ENOSYS`. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
 
 ## 5. Programs with a rule
 
@@ -189,7 +190,7 @@ A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories th
 
 It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `everything`, it can do what the user can. Only setuid programs do not work.
 
-It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out.
+It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and there is nothing to explain.
 
 ### 5.3 Start and end
 
@@ -241,9 +242,12 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | Command | What happens |
 |---|---|
 | `sudo`, `su`, `crontab`, and other setuid or setgid programs | no additional rights |
-| `strace -p`, `gdb -p` for a process of an earlier command | refused |
-| `ss -p` | shows a port without its process, if the process belongs to another call. `lsof -i` shows it |
-| bubblewrap, Flatpak | mounts are refused. With `everything` in a rule, they work |
+| `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
+| `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
+| ssh to a host that is not in `known_hosts`, or with `ControlMaster` and a socket in `~/.ssh` | ssh cannot write there. The user connects once in the own terminal |
+| a file of a `write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
+| a program that cannot do without `io_uring`, or a 32-bit program that opens a connection | `Function not implemented` |
+| bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `everything` in a rule, they work |
 | Podman, snaps | mounts are refused, and they need setuid programs. They do not work |
 | Windows programs in WSL | refused by `hide /run/WSL` in the shipped rules |
 | a hard link from a `write` directory to a file outside | `Invalid cross-device link` |

@@ -46,6 +46,8 @@ sandbox_mode = "danger-full-access"    # the sandbox of Codex is off; llsh takes
 set = { BASH_ENV = '$(~/.local/bin/llsh --bash-env || kill -9 $$)', SHLVL = "1" }
 ```
 
+This mode also lifts the limits of Codex for its own tool that edits files. That tool is not a command, so llsh does not confine it.
+
 ### Antigravity CLI (`agy`)
 
 `agy` always starts bash as well. Start it with
@@ -68,7 +70,7 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run on the host. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, in this form:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, in this form:
 
 ```json
 {
@@ -119,11 +121,13 @@ This has to be a directory of its own. `write ~/` is an error, because the login
 ```sh
 export SSH_AUTH_SOCK=~/.ssh/agent.sock
 ssh-add -l >/dev/null 2>&1
-if [ $? = 2 ]; then      # no agent there yet
+if [ $? = 2 ]; then      # no ssh-agent there yet
     rm -f "$SSH_AUTH_SOCK"
     ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
 fi
 ```
+
+Connect once to a new host in your own terminal. A command cannot add it to `known_hosts`.
 
 **With https.** Log in once with `gh auth login`, and run `gh auth setup-git`. If `gh auth status` says `keyring`, repeat the login with `--insecure-storage`. The login is then in a file, which llsh hides from all commands but `gh`. The keyring is a service, and to open it would open more than this login.
 
@@ -173,7 +177,11 @@ allow systemctl --user (status|restart) web\.service
     connect $XDG_RUNTIME_DIR/systemd/private
 ```
 
-The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `env *` lets a command set variables for it, as in `TAG=test docker compose up`. Use rootless Docker: with the ordinary one, it would be all files of the machine.
+The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `env *` lets a command set variables for it, as in `TAG=test docker compose up`. It is right only here, because such a command can do everything already.
+
+This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
+
+tmux keeps its socket in `/tmp`, where commands could exchange it, so a `connect` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
 
 The second rule is narrow. It allows two actions for one service, and nothing after it.
 
@@ -188,7 +196,7 @@ allow codex exec ...
     everything
 ```
 
-The second agent then runs on the host, as if you had started it, and finds its login. If it is [connected](#1-connect-your-agent) to llsh as well, its commands are again in the cage. Note that `everything` relies on the second agent: its own tools can edit your files, and options on its command line can change its settings.
+The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
 
 ### 2.6 Change the system
 

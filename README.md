@@ -29,7 +29,7 @@ llsh: refused: write ~/.npm/_logs, ~/.npm/_cacache. No rule allows it. If it is 
 
 ## How it works
 
-Your agent starts `llsh` instead of `bash`. llsh starts bash in the cage, and next to it a *broker*, which is not in the cage.
+Your agent starts `llsh` instead of `bash`. llsh starts a *broker*, and the broker starts bash in the cage. The broker itself is not in the cage. When a command starts `gh`, the broker compares it with your rules, and starts it outside.
 
 ```
   your agent
@@ -41,9 +41,12 @@ Your agent starts `llsh` instead of `bash`. llsh starts bash in the cage, and ne
   |  bash                           |        |  Do the rules allow         |
   |   |                             |        |  "gh" with "pr list"?       |
   |   +-- gh pr list ---------------|------->|                             |
-  |   |                             |        |  Yes: start gh. It can      |
-  |   |          +------------------|<-------|  read your GitHub login.    |
-  |   |          v                  | output |                             |
+  |   |                             |        |  Yes: start it outside.     |
+  |   |                             |        +-------------|---------------+
+  |   |                             |                      v
+  |   |                             |        +-- cage of gh ---------------+
+  |   |          +------------------|<-------|  gh                         |
+  |   |          v                  | output |  can read your GitHub login |
   |   +-- head -3                   |        +-----------------------------+
   |                                 |
   |  cannot read your logins        |
@@ -61,7 +64,7 @@ The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.
 | push, and open pull requests | yes, through `ssh-agent` or `gh`, without reading your keys |
 | install packages for a project | yes |
 | start a server that you can open in your browser | yes |
-| use Docker, tmux or other services of yours | only if you allow it |
+| use rootless Docker, tmux or other services of yours | only if you allow it |
 | read private keys, logins and browser profiles | no |
 | write anywhere else | no |
 | `sudo` | no. The agent asks you to run the command |
@@ -121,7 +124,10 @@ Remove hooks and instructions that you have made only because of the old sandbox
 
 llsh is made for agents that make mistakes. It makes an attack harder, but does not promise to stop one that is written for llsh. In particular:
 
-- **The network is open.** What a command can read, it can send. This includes the code that the agent works on.
+- **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed.
+- **Logins are hidden by name.** The rules list the usual places. A login at another place can be read until you add a line, and one below a directory that commands can write, such as `.env` in a repository, always.
+- **Permissions and processes.** A command cannot write to your other files, but it can change their permissions, as with `chmod -R`. It can also stop your processes.
+- **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it edits files.
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
 - **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh` on purpose; it only does not come across it by accident.
 
