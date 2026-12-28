@@ -43,11 +43,14 @@ The program and the library are written in C and use only the C library.
 |---|---|
 | `llsh` | an interactive bash in the cage |
 | `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the cage |
-| `llsh --rules` | prints everything that applies: the repository, closed files, and the lines of both files, with patterns and links resolved. Says where each comes from, and which lines have no effect and why. Ends |
+| `llsh --add-dir DIRECTORY ...` | commands can also read and write everything in this directory. What follows is one of the other calls in this table |
+| `llsh --rules` | prints everything that applies: the repository, added directories, closed files, and the lines of both files, with patterns and links resolved. Says where each comes from, and which lines have no effect and why. Ends |
 | `llsh --explain PROGRAM [ARGUMENT...]` | prints what would happen to this program with these arguments, and the line that decides, and ends. The program is not started |
 | `llsh --bash-env` | prints the path of the file `bash-env`, and ends. If bash could not read this file, it prints nothing on standard output and ends with an error |
 
-The options count only as the first argument. What `--rules` and `--explain` print is for people, and its form can change. If `llsh` is started by a command or by a program with a rule, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable. A program with `allow everything` has no cage. If it starts `llsh`, this is a new call, as if an agent had started it.
+The options count only at the beginning. What `--rules` and `--explain` print is for people, and its form can change. If `llsh` is started by a command or by a program with a rule, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable. A program with `allow everything` has no cage. If it starts `llsh`, this is a new call, as if an agent had started it.
+
+**More directories for one call.** `--add-dir` has the effect of two lines in the rule file, `allow read DIRECTORY` and `allow write DIRECTORY`. It can be repeated. The directory can be given relative to the working directory, and has to exist. A worktree needs the directory of its repository as well, because its commits are there. A command cannot widen its own cage: if llsh is started in a cage, `--add-dir` is an error, unless commands can already read and write there.
 
 **The hand-over.** An agent that starts bash itself gets the variable `BASH_ENV` with this value:
 
@@ -138,7 +141,8 @@ llsh prints `llsh: ` with the reason and, for an error in a file with rules, its
 - the default rules are missing, or one of the files contains anything else than described above
 - commands could write to one of these files or to the files of llsh
 - the path of a `deny` line lies below a directory that commands can write, or leads through one
-- an `allow write` line with `/` at the end names something that is not a directory
+- an `allow write` line with `/` at the end, or `--add-dir`, names something that is not a directory
+- the directory of `--add-dir` does not exist, or a symbolic link that commands could exchange leads to it
 - the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1, or no Yama
 - anything else fails before bash has started
 
@@ -164,7 +168,7 @@ llsh never starts a command outside the cage because of an error.
 
 | Place | A command can |
 |---|---|
-| below a writable directory: the [repository](#34-what-applies-without-a-line-of-the-user), `/tmp`, `/var/tmp`, `/dev/shm`, and those in `allow write` lines | create, change, rename and delete. It can also read there, except for closed paths below an `allow write` line |
+| below a writable directory: the [repository](#34-what-applies-without-a-line-of-the-user), `/tmp`, `/var/tmp`, `/dev/shm`, those of `--add-dir`, and those in `allow write` lines | create, change, rename and delete. It can also read there, except for closed paths below an `allow write` line |
 | a file in an `allow write` line | change its content |
 | a closed path | see names, sizes, times and owners, but no content. It cannot overwrite, extend, rename or delete anything there either, unless an `allow write` line says so |
 | `/dev`, `/proc` | read and write as the user can |
@@ -302,7 +306,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
 | `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
 | `ssh-add`, `ssh-keygen` without `-Y`, and programs that log in with the keys without starting `ssh` | cannot read `~/.ssh` or reach the `ssh-agent` |
-| `git worktree add ../new`, `git clone` beside the repository, `git -C ../other commit`, and `git init` outside a repository | refused, because only the repository in which llsh is started is writable. An `allow write` line for the directory above is needed |
+| `git worktree add ../new`, `git clone` beside the repository, `git -C ../other commit`, and `git init` outside a repository | refused, because only the repository in which llsh is started is writable. An `allow write` line or `--add-dir` for the directory above is needed |
 | a file of an `allow write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
 | a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
 | bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `allow everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
@@ -320,7 +324,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 |---|---|
 | **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
-| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The repository: llsh started at its top and below, in a worktree beside it, in a submodule, in a hidden directory, in the home directory, without a repository, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
+| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The repository: llsh started at its top and below, in a worktree beside it, in a submodule, in a hidden directory, in the home directory, without a repository, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for the home directory, and from a command. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |

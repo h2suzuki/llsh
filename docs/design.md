@@ -292,9 +292,9 @@ If llsh is started in a repository, the work is in this repository. So commands 
 
 **A repository is more than a directory.** A worktree keeps its commits in the git directory of the repository, which can lie somewhere else. git connects the two with a link at each end. A command can write the end that is in the repository, and could name `~/.ssh` there. It cannot write the other end. So llsh follows a link only if both ends name each other. This is the one thing that the program of llsh knows about a tool. Without it, a commit in a worktree would need a rule.
 
-**What needs a line.** Landlock can open a directory, but not the creation of one certain directory in it. A clone or a new worktree beside the repository therefore needs a line for the directory above, such as `allow write ~/src/`. So does work in several repositories at the same time, and in a directory that is not a repository.
+**What needs a line.** Landlock can open a directory, but not the creation of one certain directory in it. A clone or a new worktree beside the repository therefore needs a line for the directory above, such as `allow write ~/src/`. So does work in several repositories at the same time, and in a directory that is not a repository. If this is for one call only, `llsh --add-dir DIRECTORY` does the same without a line. An agent does not pass this option on: it starts llsh itself, always in the same way. Directories for an agent are therefore lines in the rule file.
 
-**To write is not to read.** An `allow write` line gives only what its word says. Otherwise a user who lets a program write into its directory would also open a login that lies there, and would not know it. Where both are wanted, there are two lines, as for `ssh` in its directory.
+**To write is not to read.** An `allow write` line gives only what its word says. Otherwise a user who lets a program write into its directory would also open a login that lies there, and would not know it. Where both are wanted, there are two lines, as for `ssh` in its directory. `--add-dir` stands for both, because it is for a directory with work.
 
 **Package managers** keep their downloads at places of their own in the home directory, and fail if they cannot write there. The default rules name them. `~/.cache` may be read as well: programs often create their directory there closed to others, and could not use it a second time. The default rules do not name the directories for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
 
@@ -380,6 +380,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 | the broker as an MCP server or a daemon | needs setup in each agent (E2), and is one more thing that can be attacked (P2) |
 | a directory at the head of `PATH` with stand-ins for `gh` and others, instead of the library | is passed by with `/usr/bin/gh`, and changes what `which gh` says (cause B) |
 | deciding about programs in the kernel, with a filter for `exec` | the filter can refuse a program, but cannot start another one in its place |
+| a line `allow directory` for a place with work | says the same as `allow read` and `allow write` together, and these are more precise |
 | the directory of the agent, instead of the one of llsh, as the place where commands can write | llsh would have to know who started it. An agent that serves several projects, or adds a repository while it runs, does not stand where it works |
 | naming what commands can read in the home directory, and closing the rest | a login that nobody has thought of is safe, but every tool that is installed or configured in the home directory needs a line, and fails without it (C6) |
 | a changed bash | has to be maintained for each version, and does not see what other programs start |
@@ -429,7 +430,7 @@ These are not requirements. The design has set them itself, and they can change 
 | Condition | Reason |
 |---|---|
 | The protection is for an agent that makes mistakes, or that follows a bad instruction without knowing it. It makes an attack harder, but does not promise to stop one that is written for llsh | the agent shares its files, the network and the user account with its user, and this leaves the ways of [section 8](#8-what-llsh-does-not-stop) open |
-| Commands write, and change permissions, only in the repository in which llsh is started, in the temporary directories, where a rule names a place, and in `/dev` and `/proc` | most damage by mistake is a wrong path |
+| Commands write, and change permissions, only in the repository in which llsh is started, in the temporary directories, where a rule or `--add-dir` names a place, and in `/dev` and `/proc` | most damage by mistake is a wrong path |
 | Files, owners, processes and the network look as they do on the host | cause B |
 | Outside the places where a command can write, it cannot change the owner, the times and the extended attributes of a file either, not only its permissions | `chown` and `touch` with a wrong path do damage as well, and the kernel offers the same way to stop them |
 | A system call that llsh does not know fails with `ENOSYS`, like on an older kernel | new kernels add calls. One of them could change permissions or connect, and nobody would notice the gap |

@@ -128,6 +128,8 @@ If the agent shall also clone, make worktrees beside a repository, or work in se
 allow write ~/src/
 ```
 
+If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does the same without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
+
 This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
 
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
