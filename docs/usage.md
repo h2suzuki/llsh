@@ -72,7 +72,7 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `cannot read` lines of `llsh.conf`. If you change one, change the other:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `deny read` lines of `llsh.conf`. If you change one, change the other:
 
 ```json
 {
@@ -119,12 +119,12 @@ All rules are lines in `~/.config/llsh.conf`.
 *You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
 
 ```
-can write ~/src/
+allow write ~/src/
 ```
 
 Name the directory that contains your repositories, not each of them. The agent can then also clone, and can make worktrees next to a repository. If a tool keeps its downloads at a place that is not in the file, the first attempt says so, and you add a line.
 
-This has to be a directory of its own. `can write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
+This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -152,23 +152,23 @@ The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml. A "cannot read" line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
+llsh: refused: read ~/.config/gh/hosts.yml. A "deny read" line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
 ```
 
 **Signing with GnuPG** needs its key service:
 
 ```
-allow gpg --status-fd=2 -bsau .*
-allow gpg --keyid-format=long --status-fd=1 --verify .* -
-    can write ~/.gnupg/
-    can connect to $XDG_RUNTIME_DIR/gnupg/
+allow outside gpg --status-fd=2 -bsau .*
+allow outside gpg --keyid-format=long --status-fd=1 --verify .* -
+    allow write ~/.gnupg/
+    allow connect $XDG_RUNTIME_DIR/gnupg/
 ```
 
-The two lines are what git uses to sign and to verify. Do not write `allow gpg` alone: with other arguments, `gpg` exports private keys, and changes the settings of its key service, which runs outside the cage.
+The two lines are what git uses to sign and to verify. Do not write `allow outside gpg` alone: with other arguments, `gpg` exports private keys, and changes the settings of its key service, which runs outside the cage.
 
 Signing with ssh needs no rule. Like a push, it uses the `ssh-agent`.
 
-**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also name less in the `allow` lines for `gh`. If you take out `pr` and `api`, and add the line `allow gh pr (checks|create|diff|list|view) ...` below it, no command merges by accident. A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
+**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also name less in the `allow outside` lines for `gh`. If you take out `pr` and `api`, and add the line `allow outside gh pr (checks|create|diff|list|view) ...` below it, no command merges by accident. A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
 
 ### 2.3 Run a server and look at it
 
@@ -183,36 +183,36 @@ There is one network, so `http://localhost:3000` is the same address for the age
 Services that belong to you are closed until you open them:
 
 ```
-allow docker
-    can connect to $XDG_RUNTIME_DIR/docker.sock
-    can write ~/.docker/
-    can get $*
+allow outside docker
+    allow connect $XDG_RUNTIME_DIR/docker.sock
+    allow write ~/.docker/
+    allow env $*
 
-allow systemctl --user (status|restart) web\.service
-    can connect to $XDG_RUNTIME_DIR/bus
-    can connect to $XDG_RUNTIME_DIR/systemd/private
+allow outside systemctl --user (status|restart) web\.service
+    allow connect $XDG_RUNTIME_DIR/bus
+    allow connect $XDG_RUNTIME_DIR/systemd/private
 ```
 
-The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `can get $*` lets a command set variables for it, as in `TAG=test docker compose up`. It is right only here, because such a command can do everything already.
+The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `allow env $*` lets a command set variables for it, as in `TAG=test docker compose up`. It is right only here, because such a command can do everything already.
 
 This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
 
-tmux keeps its socket in `/tmp`, where commands could exchange it, so a `can connect to` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
+tmux keeps its socket in `/tmp`, where commands could exchange it, so an `allow connect` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
 
 The second rule is narrow. It allows two actions for one service, and nothing after it.
 
-If a test framework talks to Docker itself, without the program `docker`, write the `can connect to` line without indentation. It is then for all commands.
+If a test framework talks to Docker itself, without the program `docker`, write the `allow connect` line without indentation. It is then for all commands.
 
 ### 2.5 Let one agent call another
 
 *Your agent asks a second one for a review, or gives it a part of the work.*
 
 ```
-allow codex exec ...
-    can do everything
+allow outside codex exec ...
+    allow everything
 ```
 
-The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `can do everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
+The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `allow everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
 
 ### 2.6 Change the system
 
@@ -227,7 +227,7 @@ sudo: If sudo is running in a container, you may need to adjust the container co
 llsh: refused: more rights for sudo. No command can get the rights of root or of another user. Ask the user to run it.
 ```
 
-For places that belong to you and that the agent shall change regularly, add a `can write` line.
+For places that belong to you and that the agent shall change regularly, add an `allow write` line.
 
 ### 2.7 Keep the sandbox of Claude Code as well
 
@@ -257,7 +257,7 @@ First create a directory for this socket, with `mkdir -p ~/.local/state/claude-r
 In `~/.config/llsh.conf`:
 
 ```
-can connect to ~/.local/state/claude-relay/claude-http-*.sock
+allow connect ~/.local/state/claude-relay/claude-http-*.sock
 ```
 
 Like the settings in section 1, these have not been tried with llsh itself yet. A command can then do what both allow, and no more. This has a price:

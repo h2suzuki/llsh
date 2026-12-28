@@ -67,54 +67,54 @@ bash does not read `BASH_ENV` in these cases, and the command then runs without 
 
 ### 3.1 Lines
 
-The file is read for each call of llsh. `#` at the beginning of a line or after white space begins a comment. Every other line is empty or one of these. The subject of a sentence with `can` or `cannot` is left out: it is all commands.
+The file is read for each call of llsh. `#` at the beginning of a line or after white space begins a comment. Every other line is empty or one of these. *They* are all commands.
 
 | Line | Meaning |
 |---|---|
-| `can write DIRECTORY/` | they can do everything below this directory. If it does not exist, it is created |
-| `can write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect |
-| `cannot read PATH` | they cannot read this file or the files below this directory. They still see that these exist, with name, size and time. The path can be a pattern as in `glob(7)` |
-| `cannot get $NAME...` | they do not get these environment variables. The names can be patterns |
-| `cannot connect to SOCKET` | they cannot connect to this socket or to those below this directory, although every other user could |
-| `can read PATH` | they can read this path, although a `cannot read` line closes it. The path can be a pattern |
-| `can connect to SOCKET` | they can connect to this unix socket, or to those below this directory. The path can be a pattern |
-| `can get $NAME...` | they get these variables, although a `cannot get` line covers them. The names can be patterns |
-| `allow PROGRAM [ARGUMENTS]` | this program with these arguments gets more than other commands: what the indented lines below say |
+| `allow write DIRECTORY/` | they can do everything below this directory. If it does not exist, it is created |
+| `allow write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect |
+| `deny read PATH` | they cannot read this file or the files below this directory. They still see that these exist, with name, size and time. The path can be a pattern as in `glob(7)` |
+| `deny env $NAME...` | they do not get these environment variables. The names can be patterns |
+| `deny connect SOCKET` | they cannot connect to this socket or to those below this directory, although every other user could |
+| `allow read PATH` | they can read this path, although a `deny read` line closes it. The path can be a pattern |
+| `allow connect SOCKET` | they can connect to this unix socket, or to those below this directory. The path can be a pattern |
+| `allow env $NAME...` | they get these variables, although a `deny env` line covers them. The names can be patterns |
+| `allow outside PROGRAM [ARGUMENTS]` | this program with these arguments gets more than other commands: what the indented lines below say |
 
-Indented lines belong to the `allow` line above them. If several `allow` lines follow each other, the indented lines belong to all of them. Comments and empty lines do not count. An `allow` line to which no indented line belongs is an error. The subject of the indented lines is the program:
+Indented lines belong to the `allow outside` line above them. If several of these follow each other, the indented lines belong to all of them. Comments and empty lines do not count. An `allow outside` line to which no indented line belongs is an error. The indented lines are for the program:
 
 | Line | Meaning |
 |---|---|
-| `can read PATH` | it can read this path although a `cannot read` line closes it |
-| `can write DIRECTORY/`, `can write PATH` | it can do everything there, also with a closed path below |
-| `can connect to SOCKET` | it can connect to this socket, or to those below this directory. The path can be a pattern |
-| `can get $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if a `cannot get` line covers it. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
-| `can do everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `can get` lines add what the command has set |
+| `allow read PATH` | it can read this path although a `deny read` line closes it |
+| `allow write DIRECTORY/`, `allow write PATH` | it can do everything there, also with a closed path below |
+| `allow connect SOCKET` | it can connect to this socket, or to those below this directory. The path can be a pattern |
+| `allow env $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if a `deny env` line covers it. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
+| `allow everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `allow env` lines add what the command has set |
 
 A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
 
-A path is called *closed* if a `cannot read` line covers it, and a variable *withheld* if a `cannot get` line covers it. If a `can` line and a `cannot` line cover the same, `can` wins.
+A path is called *closed* if a `deny read` line covers it, and a variable *withheld* if a `deny env` line covers it. If an `allow` line and a `deny` line cover the same, `allow` wins.
 
-A line for a path, socket or program that does not exist has no effect, except for `can write DIRECTORY/`, which creates the directory.
+A line for a path, socket or program that does not exist has no effect, except for `allow write DIRECTORY/`, which creates the directory.
 
 **Paths below a directory that commands can write.** Commands could exchange what is there, also by a symbolic link that leads somewhere else. If a path lies below such a directory, or leads through one by a symbolic link, then
 
-- a `can` line has no effect
-- a `cannot` line is an error, also if the path does not exist, because nothing can be taken away there. A line `can write ~/` is therefore not possible together with the lines that close logins
+- an `allow` line has no effect
+- a `deny` line is an error, also if the path does not exist, because nothing can be taken away there. A line `allow write ~/` is therefore not possible together with the lines that close logins
 
 ### 3.2 Arguments
 
-Without arguments, an `allow` line is for the program with any arguments. Otherwise the line describes *all* arguments, one after the other, separated by white space:
+Without arguments, an `allow outside` line is for the program with any arguments. Otherwise the line describes *all* arguments, one after the other, separated by white space:
 
 - an extended regular expression as in `regex(7)` stands for one argument, and has to match the whole of it
 - `...` stands for any number of arguments, also none
 
 | Line | Matches | Does not match |
 |---|---|---|
-| `allow systemctl --user restart web\.service` | `systemctl --user restart web.service` | the same with another service after it |
-| `allow gh (pr\|issue) ...` | `gh pr list`, `gh issue create --title "auth token"` | `gh auth token` |
+| `allow outside systemctl --user restart web\.service` | `systemctl --user restart web.service` | the same with another service after it |
+| `allow outside gh (pr\|issue) ...` | `gh pr list`, `gh issue create --title "auth token"` | `gh auth token` |
 
-The first `allow` line that matches counts. If none matches, the program runs like every other command. No line forbids a program or an argument: a rule names what is safe.
+The first `allow outside` line that matches counts. If none matches, the program runs like every other command. No line forbids a program or an argument: a rule names what is safe.
 
 ### 3.3 Errors
 
@@ -122,8 +122,8 @@ llsh prints `llsh: ` with the reason and, for an error in the rule file, the num
 
 - there is no rule file, or it contains anything else than described above
 - commands could write to the rule file or to the files of llsh
-- the path of a `cannot` line lies below a directory that commands can write, or leads through one
-- a `can write` line with `/` at the end names something that is not a directory
+- the path of a `deny` line lies below a directory that commands can write, or leads through one
+- an `allow write` line with `/` at the end names something that is not a directory
 - the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1, or no Yama
 - anything else fails before bash has started
 
@@ -136,12 +136,12 @@ llsh never starts a command outside the cage because of an error.
 | Place | A command can |
 |---|---|
 | below a writable directory | everything |
-| a file in a `can write` line | read it and change its content |
+| a file in an `allow write` line | read it and change its content |
 | a closed path | see names, sizes, times and owners, but no content. It cannot overwrite, extend, rename or delete anything there either: a closed path never lies below a writable directory |
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 
-The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in a `can write` line, and in `/dev` and `/proc`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
+The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in an `allow write` line, and in `/dev` and `/proc`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
 
 A refused operation fails with one of these errors:
 
@@ -181,11 +181,11 @@ Everything else is handed on to bash as it is: arguments, descriptors, working d
 
 A command can connect to a unix socket if one of these is true:
 
-1. a `can connect to` line names it
+1. an `allow connect` line names it
 2. a command of the same user holds the listening socket, no matter in which call it was started
-3. every other user could connect: the permissions of the socket and of all directories above it allow it to *others*, the listening socket belongs to another user, and no `cannot connect to` line names it
+3. every other user could connect: the permissions of the socket and of all directories above it allow it to *others*, the listening socket belongs to another user, and no `deny connect` line names it
 
-If nobody listens on the socket, `connect` fails with `ECONNREFUSED`, as in bash. A program can then see that a server has ended, and start a new one. In all other cases, it fails with `EACCES`. This includes a server that listens, but of which the kernel does not say who it is, such as one in another network namespace, unless a `can connect to` line names it. A program with a rule, and what it starts, are not commands in the sense of 2. They can connect to servers of commands and to those that they have started themselves.
+If nobody listens on the socket, `connect` fails with `ECONNREFUSED`, as in bash. A program can then see that a server has ended, and start a new one. In all other cases, it fails with `EACCES`. This includes a server that listens, but of which the kernel does not say who it is, such as one in another network namespace, unless an `allow connect` line names it. A program with a rule, and what it starts, are not commands in the sense of 2. They can connect to servers of commands and to those that they have started themselves.
 
 The network is that of the host. llsh refuses no host and no port.
 
@@ -202,13 +202,13 @@ The network is that of the host. llsh refuses no host and no port.
 
 ### 5.1 Which program
 
-A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. So is the program itself with arguments that no `allow` line matches.
+A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. So is the program itself with arguments that no `allow outside` line matches.
 
 ### 5.2 What it can do
 
-It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `can do everything`, it can do what the user can. Only setuid programs do not work.
+It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `allow everything`, it can do what the user can. Only setuid programs do not work.
 
-It gets the environment of the agent without the withheld variables, and the variables of its `can get` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `can do everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and there is nothing to explain.
+It gets the environment of the agent without the withheld variables, and the variables of its `allow env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow outside` lines are not applied to it again. With `allow everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and there is nothing to explain.
 
 ### 5.3 Start and end
 
@@ -230,15 +230,15 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 | When | Message |
 |---|---|
 | a file is refused for writing, creating, deleting or renaming | `llsh: refused: write PATH. No rule allows it. If it is needed, ask the user to add a line to RULES.` |
-| a file is refused for reading | `llsh: refused: read PATH. A "cannot read" line in RULES closes it, or it was replaced after this shell was started.` |
+| a file is refused for reading | `llsh: refused: read PATH. A "deny read" line in RULES closes it, or it was replaced after this shell was started.` |
 | a change of permissions, owner, times or extended attributes is refused | `llsh: refused: change permissions or times of PATH. No rule allows writing there. If it is needed, ask the user to add a line to RULES.` |
 | a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started through llsh. If it has to be stopped, ask the user to do it.` |
 | a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
 | another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
-| a service is refused although a `can connect to` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
-| another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. If it is needed, ask the user to add an allow line for PROGRAM to RULES.` |
+| a service is refused although an `allow connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
+| another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. If it is needed, ask the user to add a line "allow outside PROGRAM" to RULES.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
-| a program that has `allow` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No allow line in RULES matches the arguments ARGUMENTS. If it is needed, ask the user to add one.` |
+| a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No "allow outside" line in RULES matches the arguments ARGUMENTS. If it is needed, ask the user to add one.` |
 | a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get NAME. RULES says which variables it gets. If it is needed, ask the user to add it.` |
 
 `RULES` is the rule file. Paths below the home directory begin with `~/`.
@@ -269,11 +269,11 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
 | `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
 | ssh to a host that is not in `known_hosts`, or with `ControlMaster` and a socket in `~/.ssh` | ssh cannot write there. The user connects once in the own terminal |
-| a file of a `can write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
+| a file of an `allow write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
 | a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
-| bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `can do everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
+| bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `allow everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | Podman, snaps | mounts are refused, and they need setuid programs. They do not work |
-| Windows programs in WSL | refused by `cannot connect to /run/WSL` in the shipped rules |
+| Windows programs in WSL | refused by `deny connect /run/WSL` in the shipped rules |
 | a hard link from a writable directory to a file outside | `Invalid cross-device link` |
 | a program that uses the seccomp notification itself | `Device or resource busy` |
 | `test -w FILE` | says yes for a file that cannot be written. The attempt is refused |
