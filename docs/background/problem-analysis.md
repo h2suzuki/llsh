@@ -4,17 +4,20 @@ This is background: it records why coding agents keep failing in a command sandb
 
 ## What was examined
 
-The analysis was made in December 2026 for Claude Code with its built-in sandbox (bubblewrap) on Linux and WSL 2, in the strict mode that never runs a command again without the sandbox. Thirteen commands were listed as excluded from the sandbox. The sources are
+The analysis was made in December 2026 for one user of Claude Code, with its built-in sandbox (bubblewrap) on Linux and WSL 2, in the strict mode that never runs a command again without the sandbox. The configuration is in [h2suzuki/terminal-configs](https://github.com/h2suzuki/terminal-configs). What is said here about hooks and instructions is about this configuration.
 
-- the configuration repository [h2suzuki/terminal-configs](https://github.com/h2suzuki/terminal-configs) with 2,457 commits, and its [issue 9](https://github.com/h2suzuki/terminal-configs/issues/9), which measures for many ways of writing a command where it runs
-- the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) of Claude Code up to 2.1.353 and its [documentation](https://code.claude.com/docs/en/sandboxing)
-- runs of Claude Code 2.1.200 to 2.1.357 with the settings of that repository, and records of 360 commands of ordinary work
-
-The records are too few to say how often each cause occurs.
+| Source | Limits |
+|---|---|
+| the commits of that repository that concern the sandbox, among 2,457, and its settings and hooks | |
+| [Issue 9](https://github.com/h2suzuki/terminal-configs/issues/9) of that repository, which measures for many ways of writing a command where it runs | Claude Code 2.1.280 |
+| the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) of Claude Code up to 2.1.353 and its [documentation](https://code.claude.com/docs/en/sandboxing) | |
+| test runs of nine versions from 2.1.200 to 2.1.357 | in a container, with the sandbox settings of the repository but without its hooks, and with a program in place of the model |
+| records of 360 commands from the WSL 2 machine of the user | versions 2.1.308 and 2.1.353; only a few sessions, so they do not say how often a cause occurs |
+| one long failure, described [below](#an-example) | reported by the session in which it happened |
 
 ## The core
 
-An agent cannot see where a command runs, and the place depends on how the command is written. When a command fails, the error does not name the sandbox. So the agent tries variants, explains the failure with a story that fits, or hands the work to the user. Hooks and instructions that were added against this went out of date with the next release and became a source of errors themselves.
+An agent cannot see where a command runs, and the place depends on how the command is written. When a command fails, the error often does not name the sandbox. So the agent tries variants, explains the failure with a story that fits, or hands the work to the user. Hooks and instructions that were added against this went out of date with a later release and became a source of errors themselves.
 
 The conclusion is a principle: **do not teach the rules to the agent. Build a place in which there is nothing to learn:** the rules are visible, the spelling does not matter, and a failure names its own cause.
 
@@ -22,61 +25,65 @@ The conclusion is a principle: **do not teach the rules to the agent. Build a pl
 
 ### Why commands fail
 
-1. **The place is invisible.** Whether a command runs inside or on the host appears neither in its result nor in what a hook gets to see. Agents and hooks infer it from symptoms.
-2. **The place depends on the text of the command.** With `git *` excluded, `git status`, `LANG=C git status` and `git status 2>&1` run on the host. `FOO=1 git status`, `git -C dir status`, `git status | head`, `git status; echo` and `$(git status)` run inside. Of 24 ways to write the same `git config` command, 13 worked in the tested versions up to 2.1.275, and 4 in those from 2.1.300 on.
-3. **A failure does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, `could not lock config file: File exists`, or a 403 of a proxy. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox.
-4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `~/.cache` cannot be written, and `$TMPDIR` is another directory. A server that a command has started cannot be reached from the browser of the user. Empty files appear in the repository, and each session examines them again.
-5. **Some commands cannot work inside.** The sandbox withholds login data and the processes of the host, and it limits the network. Commands that need one of these, such as `git push` and `gh`, were therefore listed by name to run on the host. The list grew from 5 to 13 entries between June and September 2026. Causes 1 and 2 apply to every command on it.
+1. **The place is invisible.** Neither the result of a command nor the input of a hook says whether it ran inside or on the host. Agents and hooks infer it from symptoms. (Since 2.1.327, one case is reported: an excluded command that has stayed inside.)
+2. **The place depends on the text of the command.** Since 2.1.277, every part of a call has to match the list. With `git *` excluded, 2.1.280 runs `git ...`, `LANG=C git ...` and `git ... 2>&1` on the host, but `FOO=1 git ...`, `git -C dir ...`, `git ... | head`, `git ...; echo` and `$(git ...)` inside. Of 24 ways to write the same `git config` command, 13 worked in the tested versions up to 2.1.275, and 4 in those from 2.1.300 on.
+3. **A failure often does not name its cause.** It appears as `Read-only file system`, `Permission denied`, `Device or resource busy`, or `could not lock config file: File exists`. Agents err in two directions. They take a wrong spelling for a prohibition and give up: `git -C repo worktree prune` failed and was handed to the user, while `git worktree prune` worked. Or they take a trace of the sandbox for a fact, and report a lock that nobody holds. Codex made the same mistake in its own sandbox. Newer versions name the sandbox in some cases: for a refused connection to the network since 2.1.224, and in 2.1.357 for the lock of the git configuration. They do not if the exit status is 0, or for `Read-only file system`.
+4. **Inside, the world is different, and the sandbox leaves traces.** Files of root belong to user 65534. `/tmp` and `~/.cache` cannot be written, and `$TMPDIR` has another value inside than on the host. A server that a command has started cannot be reached from the browser of the user. Empty files appeared in the repository, and each session examined them again.
+5. **Some commands cannot work inside.** The sandbox withholds login data and the processes of the host, limits the network, and makes most of the file system read-only. Commands that need one of these were therefore listed by name to run on the host: `git`, `gh`, `docker` and others for login data and the network, one for the processes, two for a directory that is read-only inside. The list grew from 5 entries in June 2026 to 15 in December. For three entries no reason is recorded, and one was added because the program has a sandbox of its own. Causes 1 and 2 apply to every command on the list.
 
 ### What makes it worse
 
-6. **The rules change with the release.** Nine releases between 2.1.72 and 2.1.328 changed how the list of excluded commands is matched, read or described. Until 2.1.314 its own description was wrong.
-7. **Several judges look at the text.** The sandbox, the check of the automatic mode and 61 hook commands each want another spelling. One hook refused a leading `cd` and recommended `git -C`, which then stayed inside.
-8. **Corrections pile up.** Four hooks with 2,482 lines, instructions, skills and notes explained the sandbox. A warning that was shown once was silent when it mattered, and one that guessed from the text fired 78 times in one session.
+6. **The rules change with the release.** At least nine releases between 2.1.72 and 2.1.328 changed how the list of excluded commands is matched, read or described. From 2.1.277 until 2.1.314 its own description was wrong.
+7. **Several judges look at the text.** The sandbox decides where a command runs, the automatic mode whether it runs without a question, and of the 61 hook commands in the configuration 17 see a shell command before it runs. Their wishes contradict each other: a hook refused a leading `cd` and recommended `git -C`, which then stayed inside.
+8. **Corrections pile up.** Four files of hooks with 2,482 lines, together with instructions, skills and notes, deal with the sandbox. One of the warnings guessed from the text and fired 78 times in one session. It was then limited to once per session, and was silent when it mattered.
 
 ### Why the agent does not stop
 
-9. **It does not carry over what it has learned.** Every session, every subagent and every compaction starts without it.
-10. **It cannot learn within a session either.** The same arguments succeed and fail, and the reason is invisible, so there is no rule to find.
-11. **Its habits are the forms that fail:** `| head`, `cd dir && ...`, `git -C`, and a variable in front.
+These three explain what was seen, but were not measured. Most failures in the records were short: of 24, those of the investigation included, 17 were solved, usually with the next command. What costs is the case in which this does not happen.
+
+9. **Lessons do not reach the moment of the mistake.** A session, a subagent or a compacted conversation starts without what was learned before. The user has notes that are shown again, but only at certain moments. In the example below, the agent read them and failed all the same.
+10. **There is no rule to find.** The same program with the same arguments succeeds and fails, and the reason is invisible.
+11. **Common ways of writing are among those that fail.** Of all 402 recorded commands, those of the investigation included, 48% contain a pipe, and 39% begin with a variable.
 
 ### What an investigation of the problem showed
 
-An agent that was asked to investigate this ran into it. It failed three times to create a worktree, although it had read the correct way. After 31 requests it handed the task to the user, and the work stopped for five and a half hours. When it was told, it needed 16 seconds.
+12. **An explanation that guesses is wrong.** A hook said that a command had failed outside the sandbox. It had failed inside, and the agent repeated it.
+13. **The agent is told to hand over.** Claude Code 2.1.357 gives the model about 10,500 characters of instructions about the sandbox. Eleven passages tell it to leave something to the user, among them the creation of worktrees.
+14. **Commands behave differently although the list treats them alike.** `git worktree prune` and `git worktree add` both match `git *`. In 2.1.357 the first works, and the second fails with a read-only file system. The instructions mention this, the list does not.
 
-12. **An explanation that guesses is wrong.** A hook said that the command had failed outside the sandbox. It had failed inside, and the agent repeated it.
-13. **The agent is told to hand over.** Of the 66 sentences about the sandbox that Claude Code gives to the model, 11 say to leave something to the user.
-14. **There are rules that no list shows.** `git worktree prune` and `git worktree add` both match `git *`. The first ran on the host, the second inside.
+## An example
+
+The agent that investigated this on WSL 2 ran into it. It failed twice to create a worktree, read the correct way in the notes of the user, failed again, and decided to hand the task to the user. This took about three minutes and 31 calls of the model. The work then stopped for five and a half hours. When the user had pointed out the mistake, it needed 16 seconds.
 
 ## What it costs
 
-Of the 360 recorded commands, 19 failed visibly. 18 of these were refused by hooks that enforce a spelling, and one by the sandbox. Four more failures of the sandbox were hidden behind exit status 0. The number is not the main cost: one long episode, such as the one above, costs more than many short ones.
+Among the 360 recorded commands, 19 failures show a symptom of the sandbox or of a hook. 18 were refused by hooks: 13 because of the way in which the command was written, and 5 because of the place of a temporary file. One was a connection that the sandbox refused. At least four more failures of the sandbox were hidden behind exit status 0. The number is not the main cost: one long episode, such as the example, costs more than many short ones.
 
 ## Do the requirements answer the causes?
 
-Twelve causes are answered by a requirement, and two lie outside this repository.
+A requirement answers eleven causes. The other three, 7, 8 and 12, lie wholly or partly outside this repository.
 
 | Cause | Requirement | |
 |---|---|---|
 | 1 invisible place | 3 | answered |
-| 2 text decides | 6, 7 | answered |
-| 3 failure without a cause | 5 | answered. This cause says what *helpful* means: a message names the refusal, and does not blame the sandbox for other errors |
-| 4 different world | 4 | answered |
-| 5 commands that cannot work inside | 6, 7 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
-| 6 rules change | 6, 12 | answered: the rules belong to llsh and not to the agent |
-| 7 several judges | – | outside: these hooks belong to the configuration of the user |
-| 8 piled up corrections | 12 | outside, except for the instructions of the agent about its own sandbox |
-| 9 no learning across sessions | 3 | answered: there is nothing to remember. The agent itself does not change |
-| 10 no learning in a session | 3, 7 | answered |
-| 11 habits | 7 | answered |
-| 12 guessed explanation | 5 | answered. *Helpful* also means that a message says only what is known |
+| 2 text decides | 3, 6, 7 | answered |
+| 3 failure without a cause | 5 | answered. For the design this means: a message names what the sandbox has refused, and does not blame it for other errors |
+| 4 different world | 3, 4 | answered |
+| 5 commands that cannot work inside | 6, 7, 8, 9 | answered: they still run outside, but the program and its arguments decide, and the spelling does not matter |
+| 6 rules change | 6, 12, 19 | answered: the rules belong to llsh and not to the agent |
+| 7 several judges | 6, 7, 12 | the sandbox: answered. The hooks belong to the configuration of the user, and the automatic mode to the agent. Both remain |
+| 8 piled up corrections | 12 | the instructions of the agent about its own sandbox: answered. The hooks, skills and notes belong to the configuration of the user |
+| 9 lessons come too late | 3 | answered as far as the sandbox is concerned: there is nothing to remember |
+| 10 no rule to find | 3, 7 | answered |
+| 11 common ways of writing | 3, 7 | answered |
+| 12 guessed explanation | 5 | for the messages of llsh: answered. The hook that guessed belongs to the configuration of the user |
 | 13 told to hand over | 12 | answered for the instructions. Whether the habit goes away as well is not known |
-| 14 hidden rules | 6, 12 | answered |
+| 14 alike in the list, different in effect | 6, 12 | answered |
 
-Requirement 1, no failures and no retries, therefore needs two things: llsh, and the removal of the hooks and instructions that exist only because of the old sandbox (causes 7 and 8).
+Requirement 1, no failures and no retries, therefore needs two things: llsh, and the removal of the hooks and instructions that exist only because of the old sandbox.
 
-In the other direction, requirements 8 to 11 and 14 are about safety, and 13 and 16 to 25 about the program and the project. They do not follow from a cause. Requirements 2 and 15 limit the answer: in a container or a virtual machine, the agent could no longer examine and change the host.
+Requirements 2 and 15 limit the answer: in a container or a virtual machine, the agent could no longer examine and change the host. The remaining ones, 10, 11, 13, 14, 16 to 18 and 20 to 25, are about safety, the program and the project, and do not follow from a cause.
 
 ## A danger of another shell
 
-Claude Code ignores its shell setting without a word if the file cannot be used, and takes another shell. With its own sandbox switched off, commands then run without any limits. llsh has to make sure that this is noticed.
+If Claude Code cannot use the shell that is set in `CLAUDE_CODE_SHELL`, it takes another one without a word. With its own sandbox switched off, commands then run without any limits. In 2.1.353 this happened if the file was missing, was not executable, or had a name that is not that of bash or zsh: a program with the name `llsh` was ignored. llsh has to make sure that this is noticed.
