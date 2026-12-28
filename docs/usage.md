@@ -119,9 +119,9 @@ All rules are lines in `~/.config/llsh.conf`.
 
 ### 2.1 Work in a repository
 
-*You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
+*You ask the agent to fix a defect. It reads the code, edits, runs the tests, and commits.*
 
-This needs no rule. A command can write in the whole repository in which the agent starts it, with all of its worktrees. If your work is not in a repository, it can write in the directory in which the agent starts it. Your home directory itself is never opened, so start the agent in a directory below.
+This needs no rule. A command can write in the whole repository in which the agent starts it, with all of its worktrees. If your work is not in a repository, it can write in the directory in which the agent starts it. Your home directory itself is never opened, so start the agent in a directory below. If the agent changes its directory between two commands, the next one can write there, and no longer in the first place.
 
 If the agent shall also clone, make worktrees beside a repository, or work in several repositories with one command, name the directory that contains it:
 
@@ -129,9 +129,9 @@ If the agent shall also clone, make worktrees beside a repository, or work in se
 allow write ~/src/
 ```
 
-If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does the same without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
+If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does it without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
 
-This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, commands cannot write in this repository any more, and say so. Move the file to another place instead.
+This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, commands cannot write in this repository any more, and every refusal names your line. Move the file to another place instead.
 
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
 
@@ -169,11 +169,17 @@ The two lines are what git uses to sign and to verify. Do not write `allow outsi
 
 Signing with ssh needs no rule.
 
-**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also write a rule of your own for `gh`. It replaces the default one. With this rule, no command merges by accident:
+**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. Rules help against an accident. With this line, no command merges a pull request with `gh pr merge`, and everything else stays as it is:
 
 ```
-allow outside gh pr (checks|create|diff|list|view) ...
-allow outside gh (issue|repo|run) ...
+deny outside gh pr merge ...
+```
+
+An `allow outside` line for `gh` replaces the default ones. With these two, `gh` can only read:
+
+```
+allow outside gh (issue|pr) (checks|diff|list|status|view) ...
+allow outside gh run (list|view) ...
 ```
 
 What `gh` needs, its login, is taken over from the default. If you also push over https, add `allow outside gh auth git-credential ...`. To allow more than the default does, copy its lines for `gh` from [`defaults.conf`](../defaults.conf), and add yours.
@@ -296,7 +302,7 @@ The script and what it starts can then read this login. With `allow everything` 
 A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
-- **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
+- **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine. If only one program shall read it, write [a rule for this program](#28-run-a-program-of-your-own-outside-the-cage) instead of the `allow read` line.
 - **You do it yourself**, in your own terminal.
 
 If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.

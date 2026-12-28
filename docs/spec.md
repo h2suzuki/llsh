@@ -43,8 +43,9 @@ The program and the library are written in C and use only the C library.
 |---|---|
 | `llsh` | an interactive bash in the cage |
 | `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the cage |
-| `llsh --add-dir DIRECTORY ...` | commands can also read and write everything in this directory. What follows is one of the other calls in this table |
-| `llsh --rules` | prints everything that applies: the directories that are opened, or why they are not, closed files, and the lines of both files, with patterns and links resolved. Says where each comes from, and which lines have no effect and why. Ends |
+| `llsh --add-dir DIRECTORY`, followed by nothing or by one of the other calls in this table | opens this directory as if llsh had been started there as well |
+| `llsh --help`, `llsh --version` | prints the calls in this table, or the version of llsh, and ends. Under the name `bash`, llsh hands these options on to bash |
+| `llsh --rules` | prints everything that applies: the directories that are opened, or why they are not, closed files, and the lines of both files, with patterns and links resolved. Says where each comes from, and which lines have no effect and why. In a cage, these are the rules of this cage, and it says if a file with rules has changed since. Ends |
 | `llsh --explain PROGRAM [ARGUMENT...]` | prints what would happen to this program with these arguments, and the line that decides, and ends. The program is not started |
 | `llsh --bash-env` | prints the path of the file `bash-env`, and ends. If bash could not read this file, it prints nothing on standard output and ends with an error |
 
@@ -55,10 +56,10 @@ The options count only at the beginning. What `--rules` and `--explain` print is
 | Case | Line |
 |---|---|
 | something is opened | `llsh: commands can write in ~/src/app and /tmp. "llsh --rules" shows everything.` |
-| nothing is opened | `llsh: commands can write only in /tmp. ~ is not opened, because it is the home directory. "llsh --rules" shows everything.` The reason can also be `because RULES:LINE closes ~/notes/private` or `because the rules are in it` |
+| something is not opened | `llsh: commands can write only in /tmp. ~ is not opened, because it is the home directory. "llsh --rules" shows everything.` Or, for example, `~/notes is not opened, because ~/.config/llsh.conf:4 closes ~/notes/private in it.` |
 | llsh is started in a cage | `llsh: this shell stays in the cage of the first one. Commands can write in ~/src/app and /tmp.` |
 
-**More directories for one call.** `--add-dir` has the effect of two lines in the rule file, `allow read DIRECTORY` and `allow write DIRECTORY`. It can be repeated. The directory can be given relative to the working directory, and has to exist. A worktree needs the directory of its repository as well, because its commits are there. A command cannot widen its own cage: if llsh is started in a cage, `--add-dir` is an error, unless commands can already read and write there.
+**More directories for one call.** `--add-dir` stands for `allow read` and `allow write`, for this call only. If the directory lies in a git repository, the whole repository is opened, as at the [place where llsh is started](#34-what-applies-without-a-line-of-the-user). The option can be repeated, once for each directory. The directory can be given relative to the working directory, and has to exist. A command cannot widen its own cage: if llsh is started in a cage, `--add-dir` is an error, unless commands can already write there.
 
 **The hand-over.** An agent that starts bash itself gets the variable `BASH_ENV` with this value:
 
@@ -86,7 +87,7 @@ Both files are read for each call of llsh. An interactive shell keeps the rules 
 | Line | Meaning |
 |---|---|
 | `allow write DIRECTORY/` | they can create, change, rename and delete everything below this directory. If it does not exist, it is created |
-| `allow write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect |
+| `allow write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect. If a single file is meant, `sed -i` and editors that replace the file are refused |
 | `allow read PATH` | they can read this file, or everything below this directory, although it would be closed. The path can be a pattern as in `glob(7)` |
 | `allow connect SOCKET` | they can connect to this unix socket, or to those below this directory. The path can be a pattern |
 | `allow env $NAME...` | they get these environment variables, although they would be withheld. The names can be patterns |
@@ -95,9 +96,9 @@ Both files are read for each call of llsh. An interactive shell keeps the rules 
 | `deny read PATH` | they cannot read this file or the files below this directory. They still see that these exist, with name, size and time. The path can be a pattern |
 | `deny connect SOCKET` | they cannot connect to this socket or to those below this directory, although every other user could |
 | `deny env $NAME...` | they do not get these variables. The names can be patterns |
-| `deny outside PROGRAM` | this program runs in their cage, although a default lets it run outside |
+| `deny outside PROGRAM [ARGUMENTS]` | this program with these arguments runs in their cage, although an `allow outside` line would let it run outside |
 
-Indented lines belong to the `allow outside` line above them. If several of these follow each other, the indented lines belong to all of them. Comments and empty lines do not count. If no indented line belongs to an `allow outside` line of the rule file, the ones of the default for this program apply. If there is no default, this is an error. The indented lines are for the program:
+`allow outside` lines that follow each other form a group, and the indented lines below are for all of them. An empty line ends the group. If the default rules have indented lines for a program, these also apply to the lines of the rule file for it, so that only what is missing has to be added. A group without indented lines, for a program that has no default, is an error. The indented lines are for the program:
 
 | Line | Meaning |
 |---|---|
@@ -107,7 +108,7 @@ Indented lines belong to the `allow outside` line above them. If several of thes
 | `allow env $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if they are withheld from commands. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
 | `allow everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `allow env` lines add what the command has set |
 
-A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. For a socket, see [section 4.3](#43-services-and-network). `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name, such as `gh`, or a path that begins with `/` or `~/`, such as `~/bin/deploy`.
+A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. A `/` at the end has a meaning only for `allow write`; in all other lines, a path is the same with and without it. For a socket, see [section 4.3](#43-services-and-network). `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name, such as `gh`, or a path that begins with `/` or `~/`, such as `~/bin/deploy`.
 
 A path that commands cannot read is called *closed*, and a variable that they do not get *withheld*.
 
@@ -116,14 +117,27 @@ A path that commands cannot read is called *closed*, and a variable that they do
 **If two lines contradict each other,** the first of these that gives an answer decides:
 
 1. The line with the more precise path wins. `deny read ~/.config/gh` stays in force next to `allow read ~/.config`. A path that is written out is more precise than a pattern.
-2. A line of the rule file wins over a default. What [section 3.4](#34-what-applies-without-a-line-of-the-user) opens or closes without a line counts as a default. `--add-dir` counts as a line of the rule file.
+2. A line of the rule file wins over a default. What [section 3.4](#34-what-applies-without-a-line-of-the-user) opens or closes without a line counts as a default.
 3. Two lines of the same file for the same path are an error.
 
-For a program, the rule file replaces the defaults: if it contains an `allow outside` or `deny outside` line for `gh`, no default `allow outside` line for `gh` applies. `deny outside gh` next to an `allow outside` line for `gh` in the same file is an error.
+**Several lines for one program.** An `allow outside` line in the rule file replaces all default `allow outside` lines for this program, and so does `deny outside` without arguments. A program then runs outside if one of the `allow outside` lines matches its arguments, and no `deny outside` line with arguments does. Two lines are for the same program if they lead to the same file, one by its name and one by its path.
 
-A line for a path, socket or program that does not exist has no effect, except for `allow write DIRECTORY/`, which creates the directory.
+| In the rule file | `gh` runs outside with |
+|---|---|
+| nothing | what the default names |
+| `deny outside gh` | nothing |
+| `deny outside gh pr merge ...` | what the default names, except for `gh pr merge` |
+| `allow outside gh (issue\|pr) (list\|view) ...` | these four only, with or without `deny outside gh` beside it |
 
-**Nothing can be closed inside a directory that commands can write.** They could exchange what is there, also by a symbolic link that leads somewhere else. If an `allow write` line or `--add-dir` opens a directory, then a `deny` line for a path below it is an error, also if the path does not exist. `allow write ~/` is therefore not possible, because the default rules close logins below. An `allow read`, `allow write` or `allow outside` line for a path below such a directory, or for one that leads through it by a symbolic link, has no effect.
+**Nothing can be closed inside a directory that commands can write.** They could exchange what is there, also by a symbolic link that leads somewhere else. So llsh does not open a directory if something *protected* lies in it. Protected are
+
+- the home directory
+- a path that a `deny read` or `deny write` line names, unless the line has lost against another one for the same path
+- the files with rules, and the files of llsh
+
+This is the same for a directory of an `allow write` line and for the [place where llsh is started](#34-what-applies-without-a-line-of-the-user). With `allow write ~/notes/` and `deny read ~/notes/private`, commands cannot write in `~/notes`, and each refusal names the second line as the reason. To have both, move `private` to another place, or name the directories in `~/notes` one by one.
+
+An `allow read`, `allow write` or `allow outside` line has no effect if its path lies below a directory that commands can write, or leads through one by a symbolic link. A line for a path, socket or program that does not exist has no effect either, except for `allow write DIRECTORY/`, which creates the directory.
 
 ### 3.2 Arguments
 
@@ -137,7 +151,7 @@ Without arguments, an `allow outside` line is for the program with any arguments
 | `allow outside systemctl --user restart web\.service` | `systemctl --user restart web.service` | the same with another service after it |
 | `allow outside gh (pr\|issue) ...` | `gh pr list`, `gh issue create --title "auth token"` | `gh auth token` |
 
-The first `allow outside` line that matches counts. If none matches, the program runs like every other command. No line forbids a program or an argument: a rule names what is safe.
+If several `allow outside` lines match, the first one counts. If none matches, the program runs like every other command, also in the cage: no line forbids a program.
 
 ### 3.3 Errors
 
@@ -145,10 +159,10 @@ llsh prints `llsh: ` with the reason and, for an error in a file with rules, its
 
 - the default rules are missing, or one of the files contains anything else than described above
 - commands could write to one of these files or to the files of llsh
-- a `deny` line closes something inside a directory that an `allow write` line or `--add-dir` opens. The message names both: `llsh: RULES:LINE: ~/notes/private cannot be closed, because RULES:LINE lets commands write in ~/notes. Move one of them.`
 - two lines of the same file contradict each other for the same path
-- an `allow write` line with `/` at the end, or `--add-dir`, names something that is not a directory
-- the directory of `--add-dir` does not exist, or a symbolic link that commands could exchange leads to it
+- an `allow write` line with `/` at the end names something that is not a directory
+- the directory of `--add-dir` does not exist, something protected lies in it, or a symbolic link that commands could exchange leads to it
+- `--add-dir` is used in a cage in which commands cannot write there
 - the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1, or no Yama
 - anything else fails before bash has started
 
@@ -158,13 +172,11 @@ llsh never starts a command outside the cage because of an error.
 
 **The place where llsh is started.** Commands can read and write everything in the git repository in which llsh is started: in the working tree, in the git directory, and in all of its worktrees, wherever these lie. If there is no repository, they can read and write everything in the directory in which llsh is started. What counts is the working directory of llsh at its start. A command that changes its directory later does not change what it can write. A link between a worktree and its repository counts only if both ends name each other. A submodule belongs to the repository around it.
 
-No directory is opened if something *protected* lies in it. Protected are
+The repository is found as git finds it: from the working directory upwards, the first directory with `.git`. Variables such as `GIT_DIR` do not count.
 
-- the home directory
-- the path of a `deny read` or `deny write` line, and, if this is a line of the rule file, everything below it
-- the files with rules, and the files of llsh
+If something [protected](#31-lines) lies in the repository, only the directory in which llsh is started is opened, and if something protected lies there as well, nothing. A worktree in which something protected lies is left out. The place where llsh is started counts less than any line: it is not opened either if it lies below a path that a `deny read` or `deny write` line names. If nothing is opened, commands can still read and run programs, and every refusal gives the reason.
 
-If this concerns the repository, the directory in which llsh is started takes its place, unless something protected lies there as well. If nothing is opened, commands can still read and run programs, and every refusal gives the reason.
+An agent starts llsh anew for each command. If the agent itself changes its directory in between, the next command can write there, and no longer in the first place.
 
 **Directories for everybody.** Commands can read and write in `/tmp`, `/var/tmp` and `/dev/shm`.
 
@@ -247,7 +259,7 @@ The network is that of the host. llsh refuses no host and no port.
 
 ### 5.1 Which program
 
-A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. A rule for a path is for this file, however it is started. It has no effect if the file lies in a directory that commands can write. So is the program itself with arguments that no `allow outside` line matches.
+A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. So is the program itself with arguments that no `allow outside` line matches. A rule for a path is for this file. It has no effect if the file lies in a directory that commands can write. What counts is the program that is executed: `bash ~/bin/deploy` executes `bash`, and a rule for `~/bin/deploy` does not apply.
 
 ### 5.2 What it can do
 
@@ -272,15 +284,15 @@ For 32-bit programs, the loader prints that the library cannot be loaded, and go
 
 All messages begin with `llsh: `. They go to the standard error of llsh, and not of the program. So a command does not lose them with `2>/dev/null` or in a pipe, and does not find them in the output that it reads from a program. Exit status, output and `errno` of a program are not changed.
 
-In an interactive shell, a message appears when the program has ended. Otherwise all messages appear when bash has ended, below the output of the command. A program in the background that ends later writes its messages to its own standard error.
+In an interactive shell, a message appears when the program has ended. Otherwise all messages appear when bash has ended, below the output of the command, also those for programs that still run in the background. What is refused to such a program later is not reported.
 
 A message says what was refused, to which program, why, and what can be done:
 
 | When | Message |
 |---|---|
 | a file is refused for writing, creating, deleting or renaming, or a change of its permissions, owner, times or extended attributes is refused | `llsh: refused: write PATH (PROGRAM). Commands can write in PLACES. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` |
-| the same, and nothing is opened where llsh was started | `llsh: refused: write PATH (PROGRAM). Commands can write only in PLACES. START is not opened, because REASON. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` REASON is as in [section 2](#2-command-line) |
-| the same, and DIRECTORY cannot be opened by a line | the last sentence is `If this is needed, ask the user to do it.` |
+| the same, and PATH lies in a directory that is not opened because of something protected | `llsh: refused: write PATH (PROGRAM). ~/notes is not opened, because ~/.config/llsh.conf:4 closes ~/notes/private in it. Commands can write in PLACES.` |
+| the same, and DIRECTORY cannot be opened by a line, because something protected lies in it | the last sentence is `If this is needed, ask the user to do it.` |
 | the same, and a `deny write` line of the user is the reason | `llsh: refused: write PATH (PROGRAM). RULES:LINE denies it.` |
 | a file is refused for reading, because its permissions close it to other users | `llsh: refused: read PATH (PROGRAM). It is private, as its permissions say. If this is needed, ask the user to add "allow read PATH" to RULES, and not to change the permissions.` If PATH lies below an `allow write` line, the message names the directory of this line, because a line for a path below it would have no effect |
 | the same, and a default rule is the reason | `llsh: refused: read PATH (PROGRAM). A default rule closes it, because logins can be there. If this is needed, ask the user to do it.` |
@@ -292,16 +304,19 @@ A message says what was refused, to which program, why, and what can be done:
 | another process is refused | `llsh: refused: look into process NUMBER (PROGRAM). It was not started by this shell. "lsof -p NUMBER" shows its files and its directory.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
 | a withheld variable is asked for with `getenv` | `llsh: withheld: $NAME (PROGRAM). The name looks like a login. If this is needed, ask the user to add "allow env $NAME" to RULES.` |
-| a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If this is needed, ask the user to change this rule.` |
+| a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If this is needed, ask the user to change this rule.` If the rule file replaces the default, the message says so: `RULES:LINE replaces the default for PROGRAM.` |
+| the same, and a `deny outside` line is the reason | `llsh: PROGRAM ran without additional rights. RULES:LINE denies them for the arguments ARGUMENTS.` |
 | a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get $NAME. No rule passes it on. If this is needed, ask the user to add it to RULES.` |
 
-`RULES` is the rule file. Paths below the home directory begin with `~/`. PLACES are the directories of [section 3.4](#34-what-applies-without-a-line-of-the-user) and those that the rule file and `--add-dir` open. DIRECTORY is the git repository in which PATH lies, or, if there is none, the directory above PATH.
+`RULES` is the rule file. Paths below the home directory begin with `~/`. PLACES are the repository or directory in which llsh was started, the directories of the rule file and of `--add-dir`, and `/tmp`. DIRECTORY is the git repository in which PATH lies. If there is none, it is the directory above PATH, or, for a new directory in the home directory, PATH itself.
+
+In an interactive shell, the messages speak to the user. In place of "ask the user to add LINE to RULES", they say `leave this shell and add LINE to RULES`, and for a directory `leave this shell and start "llsh --add-dir DIRECTORY", or add LINE to RULES`.
 
 For files, services, signals, processes and variables, there is a message
 
 - only if the ordinary permissions of the user would have allowed the access
-- if the program that was refused has ended with a status other than 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else. The status does not count for a shell, that is, for a program that `/etc/shells` names, because a shell reports an error and goes on
-- once for each program and kind, with up to three paths, separated by commas. After ten messages, a last one says how many are left out
+- unless the program that was refused has ended with status 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else. The status does not count for a shell, that is, for a program that `/etc/shells` names, because a shell reports an error and goes on. In an interactive shell, it does not count for a refused write either: an editor reports the error, and ends with 0 later
+- once for each program and kind, with up to three paths, separated by commas. After ten messages in one call, a last one says how many are left out
 
 Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions or times.
 
@@ -320,7 +335,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | a program that needs a system call newer than llsh | `Function not implemented` |
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
 | `ssh-add`, `ssh-keygen` without `-Y`, and programs that log in with the keys without starting `ssh` | cannot read `~/.ssh` or reach the `ssh-agent` |
-| `git worktree add ../new`, `git clone` beside the repository, and `git -C ../other commit` | refused, because only the repository in which llsh is started is writable. An `allow write` line or `--add-dir` for the directory above is needed |
+| `git worktree add ../new`, `git clone` beside the repository, and `git -C ../other commit` | refused, because only the repository in which llsh is started is writable. An `allow write` line or `--add-dir` for the directory above is needed. A worktree inside the repository, such as in `.claude/worktrees`, works |
 | a file of an `allow write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
 | a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
 | bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `allow everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
@@ -339,7 +354,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 |---|---|
 | **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
-| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for the home directory, and from a command. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
+| **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for a worktree, for the home directory, and from a command. Each kind of line that opens a directory, with something protected in it. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines, and each row of the table for `gh` in 3.1. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once, also with `2>/dev/null` and in a pipe. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
