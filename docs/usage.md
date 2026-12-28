@@ -70,7 +70,7 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, in this form:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, in this form, with a line for each login that you have:
 
 ```json
 {
@@ -82,6 +82,8 @@ llsh confines what an agent starts through its shell. The tools with which it re
   }
 }
 ```
+
+A `Read` line holds in every permission mode, and also stops the tools `Edit` and `Write` at this path. It is needed: in the mode `auto`, Claude Code reads files outside the repository without asking. The setting `sandbox.credentials` does not replace it, because it is only for commands in the sandbox of Claude Code.
 
 The agent needs no instructions about llsh.
 
