@@ -110,7 +110,7 @@ write ~/src/
 
 Name the directory that contains your repositories, not each of them. The agent can then also clone, and can make worktrees next to a repository. If a tool keeps its downloads at a place that is not in the file, the first attempt says so, and you add a line.
 
-This has to be a directory of its own. `write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be hidden.
+This has to be a directory of its own. `write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -118,7 +118,7 @@ This has to be a directory of its own. `write ~/` is an error, because the login
 
 *The agent has finished and shall push its branch and open a pull request.*
 
-**With ssh.** The private keys are hidden, but the `ssh-agent` can use them for a command. Put the key into it with `ssh-add` before you start the coding agent. If `echo $SSH_AUTH_SOCK` prints nothing or a path in `/tmp`, start one at another place first, for example in your `~/.bashrc`:
+**With ssh.** The private keys are closed to commands, but the `ssh-agent` can use them for a command. Put the key into it with `ssh-add` before you start the coding agent. If `echo $SSH_AUTH_SOCK` prints nothing or a path in `/tmp`, start one at another place first, for example in your `~/.bashrc`:
 
 ```sh
 export SSH_AUTH_SOCK=~/.ssh/agent.sock
@@ -131,14 +131,14 @@ fi
 
 Connect once to a new host in your own terminal. A command cannot add it to `known_hosts`.
 
-**With https.** Log in once with `gh auth login`, and run `gh auth setup-git`. If `gh auth status` says `keyring`, repeat the login with `--insecure-storage`. The login is then in a file, which llsh hides from all commands but `gh`. The keyring is a service, and to open it would open more than this login.
+**With https.** Log in once with `gh auth login`, and run `gh auth setup-git`. If `gh auth status` says `keyring`, repeat the login with `--insecure-storage`. The login is then in a file, which llsh closes to all commands but `gh`. The keyring is a service, and to open it would open more than this login.
 
 The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$(gh pr view --json url -q .url)`. It does not come across the login:
 
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml. ~/.config/llsh.conf hides it, or it was replaced after this shell was started.
+llsh: refused: read ~/.config/gh/hosts.yml. A noread line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
 ```
 
 **Signing with GnuPG** needs its key service:
@@ -231,4 +231,4 @@ If a command fails without a line of llsh, the cage is usually not the reason. I
 - `llsh --explain gh pr list` says what happens to a program with a rule
 - `llsh --rules` shows everything that is in force
 
-Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_HIDDEN`.
+Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_NOENV`.

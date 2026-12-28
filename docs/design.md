@@ -115,12 +115,12 @@ llsh requires Landlock ABI 3 (Linux 6.2), which covers all the rights for files 
 
 The broker's child builds the rule set in this order:
 
-1. **Reading** is allowed everywhere except for the paths that a `hide` line names. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a hidden path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the hidden path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
+1. **Reading** is allowed everywhere except for the paths that a `noread` line names. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a closed path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the closed path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
 2. **Writing** is allowed below the directories in `write` lines, with all rights. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
-3. What a `read` line gives back below a hidden path gets a Landlock rule of its own.
+3. What a `read` line gives back below a closed path gets a Landlock rule of its own.
 4. `/dev`, `/proc` and `/dev/shm` stay usable as they are for the user.
 
-If a file system is mounted in two places, a hidden path is hidden under both names. The broker finds them in `/proc/self/mountinfo`.
+If a file system is mounted in two places, a closed path is closed under both names. The broker finds them in `/proc/self/mountinfo`.
 
 Because Landlock rules are for the entries that exist at the start, a command that is already running cannot read an entry that is replaced later, such as a new `~/.gitconfig`. The next one can.
 
@@ -192,7 +192,7 @@ The program is exposed to things that a command controls. Each needs an answer:
 |---|---|---|
 | the arguments | `gh auth token` prints the login, and so does `gh config get` with the right name | the rule names the subcommands that are safe. Every other one, also one that comes with a new version, runs in the cage of the commands, without the login |
 | the name | a script `./gh` in the repository, or a program of this name in a directory that commands can write | only the first `gh` in the `PATH` of the agent has the rule. Directories that commands can write are left out of this `PATH`, also for what `gh` itself starts |
-| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent, without the hidden variables. Of the variables that the command sets, only those get through that an `env` line names |
+| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent, without the withheld variables. Of the variables that the command sets, only those get through that an `env` line names |
 | the repository | `gh` runs `git`, and `git` runs what `.git/config` names | the program is in a cage of its own: what every command can do, and what its rule adds. Without it, one line in `.git/config` would have all rights of the user |
 
 The cage for `gh`, and naming what is safe, replace a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
@@ -264,11 +264,11 @@ The line says what was refused, and not that this was the reason for the error. 
 
 Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, it writes the line itself.
 
-A hidden environment variable is not an error that a program could report. It is simply not there. Therefore the variable `LLSH_HIDDEN` contains the names of those that were left out, so that `env` shows the reason.
+A withheld environment variable is not an error that a program could report. It is simply not there. Therefore the variable `LLSH_NOENV` contains the names of those that were left out, so that `env` shows the reason.
 
 ## 7. The rule file
 
-There is one file, with six kinds of lines: `write`, `hide`, `read`, `connect` and `env` for all commands, and `allow` for single programs. It is read for each call of llsh, so that a change applies at once.
+There is one file. `write`, `read`, `connect` and `env` say what all commands can do. `noread`, `noconnect` and `noenv` say what they cannot do. `allow` is for single programs. It is read for each call of llsh, so that a change applies at once.
 
 The program contains no names of tools, services or agents. What concerns a particular one is a line in the file, in the same form for all.
 
@@ -276,11 +276,11 @@ The program contains no names of tools, services or agents. What concerns a part
 
 **Why in the home directory.** Commands cannot write there, so the rule file in `~/.config` and the program in `~/.local` are as safe as they would be in `/etc` and `/usr/local`. What can change them is the agent itself with its own tools for editing, because these are not commands. The agent asks its user before it uses them, or its settings forbid it. If a user wants to rely on root instead, llsh can be installed into `/usr/local`, and then its rules are in `/etc/llsh.conf`.
 
-**Why a line can have no effect.** A rule is worth nothing if a command can change what it means. A path that leads through a directory that commands can write is such a case: a command could put a link to another place there. llsh ignores a line that would open something in this way. If the line hides something, llsh does not start, because it cannot do what the line says. It does not start either if commands could write to the rule file or to llsh.
+**Why a line can have no effect.** A rule is worth nothing if a command can change what it means. A path that leads through a directory that commands can write is such a case: a command could put a link to another place there. llsh ignores a line that would open something in this way. If the line closes something, llsh does not start, because it cannot do what the line says. It does not start either if commands could write to the rule file or to llsh.
 
 **Why directories for programs are not writable.** The rules that come with llsh open the download directories of package managers, but not those for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
 
-**Why logins are hidden by name.** This is a choice with a price: a login that no line names can be read, and nobody notices. The alternative is to name what commands can read in the home directory, and to leave out the rest. A login that nobody has thought of is then safe. But every tool that is installed or configured in the home directory needs a line, and fails without it. llsh names the logins. Environment variables are hidden by patterns such as `*_TOKEN`, which also cover unknown ones. If they are set in `~/.bashrc` or `~/.profile`, this does not help: these files can be read.
+**Why logins are closed by name.** This is a choice with a price: a login that no line names can be read, and nobody notices. The alternative is to name what commands can read in the home directory, and to leave out the rest. A login that nobody has thought of is then safe. But every tool that is installed or configured in the home directory needs a line, and fails without it. llsh names the logins. Environment variables are withheld by patterns such as `*_TOKEN`, which also cover unknown ones. If they are set in `~/.bashrc` or `~/.profile`, this does not help: these files can be read.
 
 ### 7.1 How a command gets to llsh
 
@@ -307,14 +307,14 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | A command can | because |
 |---|---|
 | send what it can read to any server, and use every service on a network port | llsh does not limit the [network](#54-the-network) |
-| see the names, sizes and times of the user's files, also of hidden ones | Landlock does not cover this |
+| see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
-| read a login that no rule names, also in `~/.bashrc` or `~/.profile` | logins are hidden by name, see [the rule file](#7-the-rule-file) |
+| read a login that no rule names, also in `~/.bashrc` or `~/.profile` | logins are closed by name, see [the rule file](#7-the-rule-file) |
 | read a login below a `write` directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh | see [above](#71-how-a-command-gets-to-llsh) |
 | get the login of `gh` on purpose: from `gh auth git-credential`, or from a program that `gh` starts, such as `PAGER` or a line in `.git/config` | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. If the agent must not have a right at GitHub, use a login without this right |
-| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. `hide` closes such a service |
+| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. `noconnect` closes such a service |
 | do what the user has opened: with Docker, reach every file of the user; with the `ssh-agent`, log in wherever the key is accepted; with a program that has `everything`, what the options of this program can do | a rule gives what it says |
 | read what the user types in another terminal while it runs, and write there | the terminals belong to the same user, and programs such as tmux need to open new ones |
 | send a datagram to a unix socket without `connect` | the filter does not see the address |
@@ -349,7 +349,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | Requirement | State | Weight | Where, and what is missing |
 |---|---|---|---|
 | [Goal](requirements.md#2-the-goal): no damage by a mistake | met | | 3.2, 3.5. What a command can still do is in 8 |
-| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: `ss -p` with unusual options, `test -w`, a hidden variable, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
+| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: `ss -p` with unusual options, `test -w`, a withheld variable, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
 | A1 only safe commands outside | met | | 3, 4. For `gh`, see C2 |
 | A2 program and arguments | partly | medium | 4.1, 4.2. Missing: `gh` started by a program [without the C library](spec.md#54-programs-without-the-c-library), for example one written in Go |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
@@ -360,7 +360,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C3 environment | met | | 4.3 |
 | C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. Datagrams. Both in 8 |
 | C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
-| C6 few rules, no special treatment | **not met** | severe | 7. The file that comes with llsh has 60 rule lines, 29 of them hide paths. A tool with a login of its own needs a line to hide it, and another one to use it. ssh needs lines for `~/.ssh` and for its agent, whose socket must not be in `/tmp`. A new subcommand of `gh` has to be added before it can use the login |
+| C6 few rules, no special treatment | **not met** | severe | 7. The file that comes with llsh has 60 rule lines, 28 of them close paths. A tool with a login of its own needs a line to close it, and another one to use it. ssh needs lines for `~/.ssh` and for its agent, whose socket must not be in `/tmp`. A new subcommand of `gh` has to be added before it can use the login |
 | D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason. In a long output, it can stand far from the end |
 | E1 one file | met | | 7 |
 | E2 every agent, no MCP | open | medium | 7.1. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
@@ -380,7 +380,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 
 ## 11. Conditions of the design
 
-These are not requirements. The design has set them itself, and they can change if a requirement asks for it. Other choices are explained where they matter: [the broker above bash](#34-processes), [which services are open](#52-which-services-are-open), [the open network](#54-the-network), [programs without a cage](#44-programs-without-a-cage), and [logins that are hidden by name](#7-the-rule-file).
+These are not requirements. The design has set them itself, and they can change if a requirement asks for it. Other choices are explained where they matter: [the broker above bash](#34-processes), [which services are open](#52-which-services-are-open), [the open network](#54-the-network), [programs without a cage](#44-programs-without-a-cage), and [logins that are closed by name](#7-the-rule-file).
 
 | Condition | Reason |
 |---|---|
