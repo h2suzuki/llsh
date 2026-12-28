@@ -4,22 +4,26 @@ This document explains how llsh works and why it is built this way. The exact be
 
 ## What is missing
 
-This design does not meet all [requirements](requirements.md) yet. It has to be revised before it is implemented.
+This design does not meet all [requirements](requirements.md) yet. It has to be revised before it is implemented. Nothing in it is decided; only the requirements hold.
 
 | Requirement | What is missing |
 |---|---|
 | 1 | With the configuration as shipped, `npm`, `cargo` and `go` fail at first, because their download directories are not writable until the user adds a line. |
-| 2 | Services of the system are closed as well. Programs that ask them, such as `systemctl status`, are expected to fail. This would be worse than in the sandbox of Claude Code if that one leaves unix sockets open. |
+| 1 | `lsof`, `fuser` and similar programs cannot look into processes that an earlier command has left. [Differences from bash](#differences-from-bash) lists further cases in which a command fails. Which of them fail in the sandbox of today's agents as well has not been compared. |
+| 2 | Services of the system are closed as well. Programs that ask them, such as `systemctl status`, are expected to fail. Files outside the writable directories that belong to the user, such as `~/.bashrc`, cannot be changed either, although this needs no `sudo`. |
 | 3, 7 | A program that is started without the library runs inside, although a rule names it: after `env -i`, from a statically linked shell, or from a Go program. So the way of starting still matters. |
-| 4 | `lsof`, `fuser` and similar programs cannot look into processes that an earlier command has left. |
+| 5 | A Go program gets no explanation for a refused file, nor does a shell that goes on after it was refused one. |
 | 7 | A rule cannot say that no further arguments may follow: `restart web\.service` also allows `restart web.service other.service`. `...` matches too much: `refuse gh ... auth ... token` also refuses `gh search issues auth token`. |
 | 8 | A service that is allowed sees the user, not a restricted user. Services that listen on a network port are open without a rule, also on `localhost`. |
 | 9 | Every command can get the login of `gh` through `gh auth git-credential`. |
+| 11 | Credentials are hidden by a list, so one that is not in the list can be read. The maintainer has asked to consider an allowed part of the file system that does not contain them. |
 | 11 | Codex runs in llsh with its own sandbox switched off. According to the requirements, an agent runs on the host, and a program with a sandbox of its own can be left to it. |
-| 12 | Nothing limits the servers in the network that a command can reach. |
-| 13 | The settings for Gemini CLI, opencode and Codex CLI in [agents.md](agents.md#connecting-an-agent) have not been tried. There is no example for an agent that starts Claude Code, or for `agy`. |
+| [means](requirements.md#about-the-means) | Nothing limits the servers in the network that a command can reach. The maintainer has accepted this for a first stage, and there are no stages. |
+| 13 | The settings for Gemini CLI, opencode and Codex CLI in [agents.md](agents.md#connecting-an-agent) have not been tried with this design. There is no example for an agent that starts Claude Code, or for `agy`. |
+| 14 | Whether the broker and the library in every program are a new attack surface has not been examined. |
 | 16 | WSL 2, Ubuntu 26.04 and arm64 have not been tried, nor programs that are installed as snaps, such as Firefox and Chromium on Ubuntu. Snaps need mounts and setuid programs and are expected not to start. |
 | 19 | The lists of hidden files and of refused arguments grow with the tools, and `ssh` needs a rule. |
+| 20 | The cost of a command, and of the check of a connection, has not been measured. |
 | [means](requirements.md#about-the-means) | The broker is the parent of bash, not a process beside it. [The reason](#why-the-broker-is-above-bash) is the way in which services are closed. It falls away if they are closed in another way. |
 
 The specification does not say yet
@@ -29,6 +33,8 @@ The specification does not say yet
 - how `llsh --rules` and `llsh --explain` work inside the sandbox, where `llsh` becomes bash, and how llsh recognizes that it is there
 - how the broker knows whether a `connect` came through the C library
 - what happens if the kernel module `unix_diag` is not available. In the kernels of WSL 2 it is a module
+- what happens to processes in the background if the broker is killed together with the command, for example at a time limit of the agent
+- how a program outside can write a single file in the home directory, such as `~/.claude.json`, or how `ssh` outside updates `~/.ssh/known_hosts`
 - whether a program outside can have a `write` line for a directory that contains hidden files, as `write ~/.gnupg` does
 
 ## Principles
@@ -190,7 +196,7 @@ Two consequences:
 - A hidden path cannot lie below a writable directory. llsh refuses such a configuration.
 - In the directories on the way to a hidden path, a process can read only the entries that existed when its shell was started. If you replace `~/.gitconfig` while a server is running, the server cannot read the new file. The next command can.
 
-A file system can be mounted in two places, as WSL does with `/mnt/wslg/distro`. llsh looks up all mounts and hides the path under each name.
+A file system can be mounted in two places, as WSL is expected to do with `/mnt/wslg/distro`. llsh looks up all mounts and hides the path under each name.
 
 ## Explaining refusals
 
@@ -235,7 +241,7 @@ This keeps credentials out of the ordinary work of an agent: it does not come ac
 | a program that installs a seccomp filter with a listener of its own fails with `Device or resource busy` | the kernel allows one listener, and llsh has it |
 | a program that has made itself unreadable for others (`PR_SET_DUMPABLE`) cannot connect | the broker cannot read the address |
 | the broker remains while processes of the command run in the background | they may start programs or connect later |
-| on WSL, Windows programs do not start, such as `clip.exe` or `code` | they are started by a service outside. A `connect` line for `/run/WSL` opens it, and then a command can do everything that a Windows program of the user can |
+| on WSL, Windows programs are expected not to start, such as `clip.exe` or `code` | they are started by a service outside. A `connect` line for `/run/WSL` opens it, and then a command can do everything that a Windows program of the user can |
 | `LD_PRELOAD`, `LLSH`, `LLSH_PROGRAMS` and `ASAN_OPTIONS` are set | the library needs the first three. A program that is built with GCC's AddressSanitizer does not start behind a preloaded library unless `ASAN_OPTIONS` contains `verify_asan_link_order=0`. If a build sets this variable itself, add the option there, or `unset LD_PRELOAD`, which switches explanations and programs outside off |
 
 ## Alternatives

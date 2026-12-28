@@ -28,13 +28,15 @@ llsh decides at the moment when a program is started. By then bash has resolved 
 
 ## What a command can do
 
+This is what the present design aims at.
+
 | | |
 |---|---|
 | Work in the user's repositories: edit, build, test, commit, use worktrees | yes |
 | Push and open pull requests | yes. `gh` and `ssh` run outside, where they find the user's login |
 | Install packages for a project | yes, if the download directory of the package manager is in the configuration |
 | Start servers that the user's browser can reach, and leave them running | yes |
-| Run a browser for tests | yes |
+| Run a browser for tests | yes, unless it is installed as a snap |
 | Use Docker, or another service of the user | if the configuration says so |
 | Start another agent | if the configuration says so |
 | Read files with private keys, tokens and browser profiles | no. See [Limits](#limits) for what a detour can reach |
