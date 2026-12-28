@@ -33,6 +33,8 @@ In `~/.claude/settings.json`:
 
 Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes `/bin/bash` without a warning if the path is wrong.
 
+The last line is needed as well. With the sandbox and llsh together, no command runs: Claude Code sets the sandbox up through its shell, which is llsh, and in the cage mounts are refused. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. It would not help to use llsh only inside the sandbox. Commands could then do only what both allow, and the sandbox forbids the unix sockets that llsh needs to start a program with a rule, so that `gh` would not find its login. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings.
+
 Claude Code tries to save the state of your shell in `~/.claude/shell-snapshots`, which it cannot do in the cage. It then starts a login shell for each command, which reads your profile. A login that your profile puts into a variable is then visible to commands, so keep logins out of it.
 
 ### Codex CLI
@@ -70,14 +72,25 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, in this form, with a line for each login that you have:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `noread` lines of `llsh.conf`. If you change one, change the other:
 
 ```json
 {
   "permissions": {
     "deny": [
-      "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.config/gh/**)",
-      "Edit(~/.config/llsh.conf)", "Edit(~/.claude/settings.json)"
+      "Read(~/.ssh/**)", "Read(~/.gnupg/private-keys-v1.d/**)", "Read(~/.netrc)",
+      "Read(~/.git-credentials)", "Read(~/.config/git/credentials)",
+      "Read(~/.config/gh/**)", "Read(~/.docker/config.json)", "Read(~/.aws/**)",
+      "Read(~/.azure/**)", "Read(~/.config/gcloud/**)", "Read(~/.kube/**)",
+      "Read(~/.pypirc)", "Read(~/.npmrc)", "Read(~/.cargo/credentials*)",
+      "Read(~/.pgpass)", "Read(~/.vault-token)", "Read(~/.local/share/keyrings/**)",
+      "Read(~/.Xauthority)", "Read(~/.bash_history)",
+      "Read(~/.claude/.credentials.json)", "Read(~/.codex/auth.json)",
+      "Read(~/.gemini/oauth_creds.json)", "Read(~/.mozilla/**)",
+      "Read(~/.config/google-chrome/**)", "Read(~/.config/chromium/**)",
+      "Read(~/snap/firefox/**)", "Read(~/snap/chromium/**)",
+      "Edit(~/.config/llsh.conf)", "Edit(~/.claude/settings.json)",
+      "Edit(~/.local/bin/llsh)", "Edit(~/.local/lib/llsh/**)"
     ]
   }
 }

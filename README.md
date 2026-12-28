@@ -114,7 +114,7 @@ For Claude Code, write this into `~/.claude/settings.json`, with your own home d
 }
 ```
 
-If llsh is missing, the second and third line stop every command. Without them, Claude Code would run its commands without llsh and without a warning.
+If llsh is missing, the second and third line stop every command. Without them, Claude Code would run its commands without llsh and without a warning. The sandbox has to be off, because no command runs if it is on together with llsh.
 
 Remove hooks and instructions that you have made only because of the old sandbox. Then ask the agent to run `touch ~/llsh-test`. It has to report the same refusal as above.
 
@@ -126,7 +126,7 @@ llsh is made for agents that make mistakes. It makes an attack harder, but does 
 
 - **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed.
 - **Logins are closed by name.** The rules list the usual places. A login at another place can be read until you add a line, and one below a directory that commands can write, such as `.env` in a repository, always.
-- **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it edits files.
+- **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it reads and edits files. They need [rules of their own](docs/usage.md#the-tools-of-the-agent-itself).
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
 - **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh` on purpose; it only does not come across it by accident.
 
