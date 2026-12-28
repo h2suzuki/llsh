@@ -341,4 +341,4 @@ If a command fails without a line of llsh below its output, the cage is usually 
 - `llsh --explain gh pr list` says what happens to a program with a rule
 - `llsh --rules` shows everything that applies, with the defaults
 
-Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages.
+A few programs that are linked statically give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages.

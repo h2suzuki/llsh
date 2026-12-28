@@ -134,6 +134,7 @@ A seccomp filter, with which the kernel can refuse or forward single system call
 | `connect` | the kernel stops the call and asks the broker | see [Services](#5-services) |
 | the calls that change permissions, owner or extended attributes of a file | the same | see [Permissions and signals](#35-permissions-and-signals) |
 | the calls that send a signal, also those of the 32-bit interface | the same | the same |
+| the calls that open, create, rename or delete a file or ask whether this is possible, if they do not come from a shared library | the kernel asks the broker, and then carries them out | only for the message, see [Explaining refusals](#6-explaining-refusals) |
 | `io_uring_setup` | fails with `ENOSYS` | it could connect without the filter. Programs fall back to ordinary calls |
 | `connect` and the calls for permissions of the 32-bit interface, and all calls of the x32 interface | fail with `ENOSYS` | their arguments have another form |
 | calls with a number above the last one that llsh knows | fail with `ENOSYS` | one of them could do what the filter is there to judge. Programs fall back to older calls, as they do on an older kernel |
@@ -276,7 +277,9 @@ The line says what was refused, and not that this was the reason for the error. 
 
 Some programs do not try, but ask first, as with `test -w`. The kernel answers `access` from the ordinary permissions, and does not think of Landlock. So the library answers in its place, as the broker would.
 
-Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, there is a line in any case.
+**Programs without the C library,** such as those written in Go, call the kernel themselves. The filter can see this from the address of the call: shared libraries lie at the top of the address space, and the program itself below. For such a call, the kernel asks the broker. It notes what the cage will refuse, and lets the kernel carry the call out in every case. So it decides nothing here, and a mistake opens nothing. Whether the program has ended with success, it hears from the library in the program that has started it. The [specification](spec.md#54-programs-without-the-c-library) says where this has a gap.
+
+This could replace the library in all programs. But a program that searches many files would then take several times as long. Programs written in Go open few files, compared with the work that they do.
 
 If the user withholds a variable with a `deny env` line, a program that asks for it with `getenv` gives a line as well. bash, Python and some others read all variables at once, and give none. No default rule withholds a variable.
 
@@ -408,7 +411,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | Requirement | State | Weight | Where, and what is missing |
 |---|---|---|---|
 | [Goal](requirements.md#2-the-goal): no damage by a mistake | partly | medium | 3.2, 3.5. Missing: what lies in `/tmp`. `rm -rf /tmp/*` also deletes what the user's own programs have there, which is seldom more than temporary files and sockets. The rest is in 8 |
-| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why. The most frequent one: a program written in Go is refused a file, and says only "permission denied" with the path. The others are among the [differences](spec.md#7-differences-from-bash) |
+| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: a static PIE is refused a file, and says only "permission denied" with the path. The others are among the [differences](spec.md#7-differences-from-bash) |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | light | 4.1, 4.2. Missing: `/usr/bin/ssh` started with its path by a program [without the C library](spec.md#54-programs-without-the-c-library) |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
@@ -420,7 +423,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. For the system bus, a default rule prevents this. For others, such as PostgreSQL, the user has to add a line. Datagrams. Both in 8 |
 | C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
 | C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, the system bus, `ssh`, `lsof` and two similar programs, and the subcommands of `gh` and `systemctl`. It also knows how git connects worktrees. What is missing there needs one line of the user: the downloads of pnpm, bun, Maven, Gradle and others, and a new subcommand of `gh` |
-| D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
+| D1 explanations | partly | medium | 6. Missing: files in a [static PIE](spec.md#54-programs-without-the-c-library), and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
 | E2 every agent, no MCP | partly | medium | 7.5. Claude Code and Codex hand their commands over. For `agy` it is not certain. The settings in a repository can switch llsh off, see 8. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
 | E3 instead of the built-in sandbox | met | | 7.5 |
@@ -433,7 +436,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | L2 home directory | met | | 7 |
 | L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. llsh looks through a part of the home directory for closed files at each call. Each change of permissions, and each signal, takes a way through the broker. This counts if a command does it for many files |
 | L4 independent | met | | 7 |
-| L5 simple | open | medium | [Services](#5-services) make up most of the design, and the broker decides about three kinds of system calls. `prctl`, the address sanitizer, `SHLVL` and programs written in Go have a treatment of their own. It is not shown that this cannot be simpler |
+| L5 simple | open | medium | [Services](#5-services) make up most of the design, the broker decides about three kinds of system calls, and explains a fourth. `prctl`, the address sanitizer, `SHLVL` and programs written in Go have a treatment of their own. It is not shown that this cannot be simpler |
 | L6 a complete project | open | | the documents are there, the program is not |
 | R1, R2 release | open | | the [tests](spec.md#8-tests), and the lines above |
 
