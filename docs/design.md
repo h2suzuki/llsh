@@ -230,12 +230,14 @@ These services protect themselves. They let their own user in, and nobody else. 
 The kernel has no such identity for a part of a user ([Alternatives](#9-alternatives) shows what comes close). So llsh asks, for every connection, the question that this identity would answer: **could any other user of the machine connect here?** The permissions of the socket and of the directories above it give the answer, as they do for other users. A service of the user stays closed even if they let others in, because it would take the command for its user.
 
 - tmux, `systemd --user`, the keyring and a rootless Docker keep their sockets in directories of the user. They are closed. The socket of an ordinary Docker is for the group `docker`, so it is closed as well.
-- The name service, the log and the system bus run as another user and are there for everybody. They are open, and `systemctl status` works.
+- The name service and the log run as another user and are there for everybody. They are open.
 - A socket in the abstract namespace has no permissions. It is open if its server runs as another user.
 - A server that a command has started is open, although other users could not connect. Test databases, build daemons, and a tmux of the agent work without a rule, also from one command to the next.
 - An `allow connect` line opens a service of the user. This is safe also in `/tmp`, where tmux and `ssh-agent` keep their sockets by default. A command can write there, and could move or link the socket of another service to the place that the line names. But the kernel tells the broker under which path the server has opened its socket. If this is another one, the line does not count.
 
-This needs no list of services, and a new one falls into the right group by itself. The [specification](spec.md#43-services-and-network) has the exact conditions.
+**One exception: the system bus.** Every user can connect to it, but the services behind it look at who asks. In a session at the screen, they let the user restart or suspend the machine without a password. A command would then get what another user does not get. A default rule closes the system bus, and another one lets `systemctl` ask for the state of a service.
+
+Apart from this, no list of services is needed, and a new one falls into the right group by itself. The [specification](spec.md#43-services-and-network) has the exact conditions.
 
 A service on a network port cannot see which user connects. It treats all users alike, and commands can reach it. If it lets everybody in, closing the entrance is [its own task](requirements.md#5-not-the-task-of-llsh).
 
@@ -322,7 +324,7 @@ llsh does not remember that a file was closed before its permissions changed. It
 
 ### 7.3 Which programs run outside
 
-The default rules let `ssh`, `gh` and a few programs that [look at processes](#44-programs-without-a-cage) run outside the cage of the commands. `ssh` and `gh` are treated alike. Both read a login that is closed to commands. They differ in two points. Some arguments of `gh` print the login, and the rule names the others. And `ssh` also writes in its directory, because it remembers new hosts there.
+The default rules let `ssh`, `gh`, `systemctl` with a question, and a few programs that [look at processes](#44-programs-without-a-cage) run outside the cage of the commands. `ssh` and `gh` are treated alike. Both read a login that is closed to commands. They differ in two points. Some arguments of `gh` print the login, and the rule names the others. And `ssh` also writes in its directory, because it remembers new hosts there.
 
 If the rule file has an `allow outside` line for a program, the default ones for this program do not apply any more. So a user can name less for `gh`, or keep it in the cage with `deny outside gh`. What `gh` needs, its login, is taken over from the default, so that the user does not have to know it.
 
@@ -367,7 +369,7 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | write something that runs outside the cage later. For example, the user runs a Makefile, or has a repository such as `~/bin`, and an agent works in it. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh. The settings in a repository can bring this about: those of Claude Code win over the settings of the user, also for the shell. A command can write them, and so can the author of the repository | see [above](#75-how-a-command-gets-to-llsh). Only [managed settings](usage.md#claude-code) of the agent prevent it |
 | get the login of `gh` or a key of `ssh` on purpose: from `gh auth git-credential`, or from a program that `gh` or `ssh` starts, such as a line in `.git/config` or `ProxyCommand`. Change files in `~/.ssh` in the same way, whose settings the user's own ssh follows | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. A key with a passphrase is of no use without it. If the agent must not have a right at GitHub, use a login without this right. `deny outside ssh` keeps the keys closed |
-| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. A `deny connect` line closes such a service |
+| ask a service that is open for everybody and looks at the name of the user, for example PostgreSQL for the databases of the user | the connection carries the name of the user. A `deny connect` line closes such a service |
 | do what the user has opened: with Docker, reach every file of the user; with `ssh`, log in wherever a key of the user is accepted; with a program that is allowed everything, what the options of this program can do | a rule gives what it says |
 | read what the user types in another terminal while it runs, and write there | the terminals belong to the same user, and programs such as tmux need to open new ones |
 | send a datagram to a unix socket without `connect` | the filter does not see the address |
@@ -414,9 +416,9 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C1 precise rules | met | | 4.3, and the [syntax](spec.md#32-arguments) |
 | C2 `gh` | partly | medium | 2.2, 4.3. Missing: a command that is out for the login gets it through `gh`, see 8 |
 | C3 environment | met | | 4.3 |
-| C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. Datagrams. Both in 8 |
+| C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. For the system bus, a default rule prevents this. For others, such as PostgreSQL, the user has to add a line. Datagrams. Both in 8 |
 | C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
-| C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, `ssh`, `lsof` and two similar programs, and the subcommands of `gh`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
+| C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, the system bus, `ssh`, `lsof` and two similar programs, and the subcommands of `gh` and `systemctl`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
 | D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
 | E2 every agent, no MCP | partly | medium | 7.5. Claude Code and Codex hand their commands over. For `agy` it is not certain. The settings in a repository can switch llsh off, see 8. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |

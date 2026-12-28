@@ -184,7 +184,7 @@ An agent starts llsh anew for each command. If the agent itself changes its dire
 
 **What the permissions close.** Some tools close a file to *others* because it is private: it has no right to read, or for a directory, no right to read or to search. Such a file or directory of the user is closed to commands as well, if its name begins with a dot and it lies in the home directory, or if it lies up to three levels below such a directory. This decides only where no line says something about reading: an `allow read` line for the file, or for a directory above it, opens it. The permissions of `~/.config`, `~/.local`, `~/.local/share` and `~/.local/state` themselves do not count. Many programs share these directories, and they are often closed as a whole. llsh looks at what is in them. And if llsh is started with a umask that closes new files to others, such as 027 or 077, the permissions close nothing, because every file has them. Then only lines count, and `llsh --rules` says so.
 
-**The default rules.** They are in [`defaults.conf`](../defaults.conf): the download directories of package managers, the usual logins, and the rules for `ssh`, `gh`, `lsof`, `fuser` and `ss`.
+**The default rules.** They are in [`defaults.conf`](../defaults.conf): the download directories of package managers, the usual logins, the system bus, and the rules for `systemctl`, `ssh`, `gh`, `lsof`, `fuser` and `ss`.
 
 ## 4. What a command can do
 
@@ -339,6 +339,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | `ssh-add`, `ssh-keygen` without `-Y`, and programs that log in with the keys without starting `ssh` | cannot read `~/.ssh` or reach the `ssh-agent` |
 | `git worktree add ../new`, `git clone` beside the repository, and `git -C ../other commit` | refused, because only the repository in which llsh is started is writable. An `allow write` line or `--add-dir` for the directory above is needed. A worktree inside the repository, such as in `.claude/worktrees`, works |
 | a file of an `allow write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
+| `systemctl restart`, `reboot`, `nmcli`, `loginctl`, and others that ask a service of the system over the system bus | refused by a default rule. `systemctl status`, and the other subcommands that only ask, work |
 | a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
 | bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `allow everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | Podman, snaps | mounts are refused, and they need setuid programs. They do not work |

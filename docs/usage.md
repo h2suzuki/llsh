@@ -225,6 +225,7 @@ allow outside docker
     allow env $*
 
 allow outside systemctl --user (status|restart) web\.service
+allow outside systemctl (list-.*|show|status) ...
     allow connect $XDG_RUNTIME_DIR/bus
     allow connect $XDG_RUNTIME_DIR/systemd/private
 ```
@@ -233,7 +234,7 @@ The first rule is wide. Docker can mount every directory, so a command that uses
 
 This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
 
-The second rule is narrow. It allows two actions for one service, and nothing after it.
+The second rule is narrow. Its first line allows two actions for one service of yours, and nothing after it. The next line repeats what llsh allows for the services of the system by default: your lines for a program replace the default ones.
 
 A tmux that the agent starts works without a rule. For **your own tmux**, one line is enough, with your number from `id -u` in place of 1000:
 
