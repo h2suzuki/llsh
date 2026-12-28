@@ -61,9 +61,8 @@ The file is read each time. `#` at the beginning of a line or after white space 
 | `read PATH` | commands can read this path, although it lies below a hidden one. The path can be a pattern |
 | `connect SOCKET` | commands can connect to this unix socket, or to those below this directory. The line has no effect if the path leads through a `write` directory |
 | `allow PROGRAM [ARGUMENTS]` | this program with these arguments gets more than other commands: what the indented lines below say |
-| `refuse PROGRAM [ARGUMENTS]` | this program with these arguments is not started |
 
-Indented lines belong to the `allow` line above them:
+Indented lines belong to the `allow` line above them. If several `allow` lines follow each other, the indented lines belong to all of them. Comments and empty lines do not count. An `allow` line to which no indented line belongs is an error. The indented lines are:
 
 | Line | The program |
 |---|---|
@@ -79,7 +78,7 @@ What gives something wins over `hide`: `read`, `write` and `connect` lines hold 
 
 ### 3.2 Arguments
 
-Without arguments, an `allow` or `refuse` line is for the program with any arguments. Otherwise the line describes *all* arguments, one after the other, separated by white space:
+Without arguments, an `allow` line is for the program with any arguments. Otherwise the line describes *all* arguments, one after the other, separated by white space:
 
 - an extended regular expression as in `regex(7)` stands for one argument, and has to match the whole of it
 - `...` stands for any number of arguments, also none
@@ -87,9 +86,9 @@ Without arguments, an `allow` or `refuse` line is for the program with any argum
 | Line | Matches | Does not match |
 |---|---|---|
 | `allow systemctl --user restart web\.service` | `systemctl --user restart web.service` | the same with another service after it |
-| `refuse gh auth token ...` | `gh auth token`, `gh auth token --user ann` | `gh issue create --title "auth token"` |
+| `allow gh (pr\|issue) ...` | `gh pr list`, `gh issue create --title "auth token"` | `gh auth token` |
 
-If a `refuse` line matches, the program is refused. Otherwise the first `allow` line that matches counts. If none matches, the program runs like every other command.
+The first `allow` line that matches counts. If none matches, the program runs like every other command. No line forbids a program or an argument: a rule names what is safe.
 
 ### 3.3 Errors
 
@@ -157,7 +156,7 @@ The network is that of the host. Nothing is filtered.
 
 ### 5.1 Which program
 
-A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command.
+A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories that commands can write do not count. Another file with this name is an ordinary command. So is the program itself with arguments that no `allow` line matches.
 
 ### 5.2 What it can do
 
@@ -190,8 +189,8 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 | a service is refused although a `connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
 | another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. lsof can do it.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
-| a program is refused by a rule | `llsh: refused: PROGRAM ARGUMENTS. RULES:LINE forbids it. Ask the user to do it.` The exit status is 126 |
-| a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get NAME. RULES says which variables it gets.` |
+| a program that has `allow` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No allow line in RULES matches the arguments ARGUMENTS. If it is needed, ask the user to add one.` |
+| a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get NAME. RULES says which variables it gets. If it is needed, ask the user to add it.` |
 
 `RULES` is the rule file. Paths below the home directory begin with `~/`.
 

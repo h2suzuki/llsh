@@ -122,14 +122,17 @@ llsh: refused: read ~/.config/gh/hosts.yml. ~/.config/llsh.conf hides it, or it 
 **Signing with GnuPG** needs its key service:
 
 ```
-allow gpg
-    write ~/.gnupg
-    connect $XDG_RUNTIME_DIR/gnupg
+allow gpg --status-fd=2 -bsau .*
+allow gpg --keyid-format=long --status-fd=1 --verify .* -
+    write ~/.gnupg/
+    connect $XDG_RUNTIME_DIR/gnupg/
 ```
+
+The two lines are what git uses to sign and to verify. Do not write `allow gpg` alone: with other arguments, `gpg` exports private keys, and changes the settings of its key service, which runs outside the cage.
 
 Signing with ssh needs no rule. Like a push, it uses the `ssh-agent`.
 
-**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. A line such as `refuse gh pr merge ...` stops an accident, but `gh api` can do the same in another way.
+**To limit what the agent does at GitHub**, use a login that has only the rights that you want to give. You can also name less in the `allow` lines for `gh`. If you take out `pr` and `api`, and add the line `allow gh pr (checks|create|diff|list|view) ...` below it, no command merges by accident. A command that wants the login can still get it from `gh`; the [design](design.md#8-what-llsh-does-not-stop) says how.
 
 ### 2.3 Run a server and look at it
 

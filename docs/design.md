@@ -78,14 +78,14 @@ Neither the library nor the broker has anything to do.
 The rule file contains
 
 ```
-allow gh
+allow gh (pr|issue|repo) ...
     read ~/.config/gh
 ```
 
 1. bash resolves the line. It makes a pipe and is about to start two programs: `gh` with the arguments `pr` and `list`, and `head` with `-3`.
 2. When `gh` is executed, the library finds the name in the rules and asks the broker instead.
-3. The broker compares the arguments with the rules for `gh`. They are allowed.
-4. The broker starts `gh` in a cage of its own. It is the same as the one of all commands, except that `gh` can read `~/.config/gh`. Its output goes into the pipe that bash has made.
+3. The broker compares the arguments with the rules for `gh`. `pr` is among those that it may start.
+4. The broker starts `gh` outside the cage of the commands, in a cage of its own. It is the same as the one of the commands, except that `gh` can read `~/.config/gh`. Its output goes into the pipe that bash has made.
 5. `gh` ends, and bash gets its exit status, as if it had started `gh` itself.
 
 Another way of writing the command changes step 1 only. This is why causes A and C disappear together.
@@ -164,9 +164,9 @@ A process in the cage cannot get more rights. The program has to be started by s
 2. If the name of the program has a rule, the library executes the **messenger** in its place, which is llsh in another role. It has the process number, the descriptors and the place in the pipeline that the program would have had.
 3. The messenger calls `connect` for a reserved name. The broker sees every `connect` anyway, recognizes the name, and keeps the other end. So the messenger needs no descriptor and no variable, which a program could have closed or removed.
 4. The messenger sends the path, the arguments, the environment, the working directory, the umask and the limits, and all open descriptors.
-5. The broker decides, starts the program, and returns its exit status, with which the messenger ends.
+5. The broker decides. If an `allow` line matches, it starts the program and returns its exit status, with which the messenger ends. If none matches, the messenger starts the program as an ordinary command. If the program then fails, the messenger says that no rule has matched.
 
-The broker accepts such a request from every process in the cage, and decides from what it receives. If a program avoids the library, it does not get more: `gh` then runs as an ordinary command, without its login. For the same reason, a `refuse` line prevents accidents and is not a barrier.
+The broker accepts such a request from every process in the cage, and decides from what it receives. If a program avoids the library, it does not get more: `gh` then runs as an ordinary command, without its login.
 
 ### 4.3 What the program gets, and what it does not
 
@@ -174,19 +174,19 @@ The program is exposed to things that a command controls. Each needs an answer:
 
 | From the command | Danger | Answer |
 |---|---|---|
-| the arguments | `gh auth token` prints the login | rules can compare the arguments |
+| the arguments | `gh auth token` prints the login, and so does `gh config get` with the right name | the rule names the subcommands that are safe. Every other one, also one that comes with a new version, runs in the cage of the commands, without the login |
 | the name | a script `./gh` in the repository, or a program of this name in a directory that commands can write | only the first `gh` in the `PATH` of the agent has the rule. Directories that commands can write are left out of this `PATH`, also for what `gh` itself starts |
-| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent. Of the variables that the command sets, only those get through that an `env` line names |
+| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent, without the hidden variables. Of the variables that the command sets, only those get through that an `env` line names |
 | the repository | `gh` runs `git`, and `git` runs what `.git/config` names | the program is in a cage of its own: what every command can do, and what its rule adds. Without it, one line in `.git/config` would have all rights of the user |
 
-The cage for `gh` replaces a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
+The cage for `gh`, and naming what is safe, replace a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
 
 ### 4.4 Programs without a cage
 
 A rule can contain the line `everything`. The program then runs on the host as if the user had started it. This is for programs to which a cage does not apply:
 
-- `lsof` and `fuser`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. Both programs only show information or stop processes, which commands can do as well. The rule file that comes with llsh contains them.
-- another agent, which your agent starts for a part of the work. It runs on the host like the first one, and its commands go through llsh again if it is connected to it.
+- `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. These programs show information or stop processes, which commands can do as well. `ss` can also write a file, so its rule names only the options that show something. The rule file that comes with llsh contains them.
+- another agent, which your agent starts for a part of the work. It has its own limits, or its commands go through llsh again if it is connected to it.
 
 ## 5. Services
 
@@ -239,9 +239,11 @@ A hidden environment variable is not an error that a program could report. It is
 
 ## 7. The rule file
 
-There is one file, with six kinds of lines: `write`, `hide`, `read` and `connect` for all commands, and `allow` and `refuse` for single programs. It is read for each call of llsh, so that a change applies at once.
+There is one file, with six kinds of lines: `write`, `hide`, `read`, `connect` and `env` for all commands, and `allow` for single programs. It is read for each call of llsh, so that a change applies at once.
 
 The program contains no names of tools, services or agents. What concerns a particular one is a line in the file, in the same form for all.
+
+**Why nothing can be forbidden for a single program.** There is no line that refuses certain arguments. Such a line belongs to a list of what is dangerous, and this list is never complete. An `allow` line names what is safe, and everything else gets nothing in addition. A gap then means that a program lacks its login, which is noticed, and not that the login is shown, which is not.
 
 **Why in the home directory.** Commands cannot write there, so the rule file in `~/.config` and the program in `~/.local` are as safe as they would be in `/etc` and `/usr/local`. What can change them is the agent itself with its own tools for editing, because these are not commands. The agent asks its user before it uses them, or its settings forbid it. If a user wants to rely on root instead, llsh can be installed into `/usr/local`, and then its rules are in `/etc/llsh.conf`.
 
