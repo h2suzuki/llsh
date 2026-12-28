@@ -150,9 +150,11 @@ allow write ~/src/
 
 If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does it without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
 
-This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, commands cannot write in this repository any more, and every refusal names your line. Move the file to another place instead.
+This has to be a directory of its own. `allow write ~/` has no effect, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, the repository is not opened any more, and every refusal names your line. Move the file to another place instead.
 
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
+
+**npm with a private registry** has the address and the login in `~/.npmrc`, which is closed. npm then goes on with the public registry, and llsh says so. `allow read ~/.npmrc` opens the file for all commands.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -174,7 +176,7 @@ cat: /home/ann/.config/gh/hosts.yml: Permission denied
 llsh: refused: read ~/.config/gh/hosts.yml (cat). A default rule closes it, because logins can be there. If this is needed, ask the user to add "allow read ~/.config/gh/hosts.yml" to ~/.config/llsh.conf.
 ```
 
-The agent does not need this file. You do not add the line.
+Do not add this line. `gh` can read the file already, and no other command needs it.
 
 **Signing with GnuPG** needs its key service:
 
@@ -317,11 +319,15 @@ allow outside ~/bin/deploy (staging|test)
     allow read ~/.config/deploy
 ```
 
-The script and what it starts can then read this login. With `allow everything` in place of the second line, it runs without a cage. The script must not lie in a directory that commands can write: they could change it. If it does, the line has no effect, and `llsh --rules` says so.
+The script and what it starts can then read this login. It gets the variables of your agent, but not those that a command sets, as in `REGION=eu ~/bin/deploy test`. If it shall get one, add `allow env $REGION`, indented as well. With `allow everything` in place of the second line, it runs without a cage.
+
+Other arguments are not forbidden. `~/bin/deploy production` runs like every other command, and fails because it cannot read the login. This needs a login that is closed to commands. If it is in a file that every user can read, close it with a line `deny read ~/.config/deploy`, without indentation.
+
+The script must not lie in a directory that commands can write: they could change it. If it does, the line has no effect, and `llsh --rules` says so.
 
 ## 3. When something is refused
 
-A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
+A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. `llsh: withheld` and `llsh: PROGRAM did not get` say the same about a variable. There are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
 - **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine. If only one program shall read it, write [a rule for this program](#28-run-a-program-of-your-own-outside-the-cage) instead of the `allow read` line.

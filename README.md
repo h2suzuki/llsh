@@ -101,6 +101,8 @@ $ gh pr list | head -3        # works as always
 $ exit
 ```
 
+What counts is the place where you start llsh. `cd` to another repository does not open it: start llsh there, or with `llsh --add-dir ~/src/lib`.
+
 ## Connect your agent
 
 For Claude Code, write this into `~/.claude/settings.json`, with your own home directory:
@@ -127,7 +129,7 @@ Remove hooks and instructions that you have made only because of the old sandbox
 llsh is made for agents that make mistakes. It makes an attack harder, but does not promise to stop one that is written for llsh. In particular:
 
 - **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed. If you want this limit, you can [use both together](docs/usage.md#27-keep-the-sandbox-of-claude-code-as-well).
-- **A login that is open to everybody.** Commands cannot read a file that its permissions close to other users, and the usual logins in any case. A login at another place, in a file that every user can read, can be read until you add a line. One in the repository, such as `.env`, can always be read.
+- **A login that is open to everybody.** Commands cannot read the usual logins, and no hidden file of your home directory that its permissions close to other users. They can read a login anywhere else until you add a line: in a file that is not hidden, in one that every user can read, or in a variable that your agent has. If your umask is 027 or 077, all files are closed to others. This then says nothing, and only the usual logins stay closed. One in the repository, such as `.env`, can always be read.
 - **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it reads and edits files. They need [rules of their own](docs/usage.md#the-tools-of-the-agent-itself).
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
 - **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh`, or a key from `ssh`, on purpose; it only does not come across them by accident.

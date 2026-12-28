@@ -120,7 +120,7 @@ A path that commands cannot read is called *closed*, and a variable that they do
 
 1. The line with the more precise path wins. `deny read ~/.config/gh` stays in force next to `allow read ~/.config`. A path that is written out is more precise than a pattern.
 2. A line of the rule file wins over a default. What [section 3.4](#34-what-applies-without-a-line-of-the-user) opens or closes without a line counts as a default.
-3. Two lines of the same file for the same path are an error.
+3. Two lines of the same file for the same path are an error. A line for commands and an indented one do not contradict each other: the second is for its program only.
 
 **Several lines for one program.** An `allow outside` line in the rule file replaces all default `allow outside` lines for this program, and so does `deny outside` without arguments. A program then runs outside if one of the `allow outside` lines matches its arguments, and no `deny outside` line with arguments does. Two lines are for the same program if they lead to the same file, one by its name and one by its path.
 
@@ -172,7 +172,7 @@ llsh never starts a command outside the cage because of an error.
 
 ### 3.4 What applies without a line of the user
 
-**The place where llsh is started.** Commands can read and write everything in the git repository in which llsh is started: in the working tree, in the git directory, and in all of its worktrees, wherever these lie. If there is no repository, they can read and write everything in the directory in which llsh is started. What counts is the working directory of llsh at its start. A command that changes its directory later does not change what it can write. A link between a worktree and its repository counts only if both ends name each other. A submodule belongs to the repository around it.
+**The place where llsh is started.** Commands can read and write everything in the git repository in which llsh is started: in the working tree, in the git directory, and in all of its worktrees, wherever these lie. If there is no repository, they can read and write everything in the directory in which llsh is started. What counts is the working directory of llsh at its start. A command that changes its directory later does not change what it can write. A link between a worktree and its repository counts only if both ends name each other, and only at the places where git makes them: the git directory is the one that contains `worktrees/NAME`. A file `commondir` does not count. A submodule belongs to the repository around it.
 
 The repository is found as git finds it: from the working directory upwards, the first directory with `.git`. Variables such as `GIT_DIR` do not count.
 
