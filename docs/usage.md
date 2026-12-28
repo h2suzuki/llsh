@@ -194,11 +194,12 @@ The second agent then runs on the host, as if you had started it, and finds its 
 
 *A task needs a package, a file in `/etc`, or a line in your `~/.bashrc`.*
 
-The agent prepares the change and tells you what to run:
+The agent prepares the change. If it tries to make it, it sees this, and tells you what to run:
 
 ```
 $ sudo cp app.service /etc/systemd/system/
 sudo: The "no new privileges" flag is set, which prevents sudo from running as root.
+sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.
 llsh: refused: more rights for sudo. No command can get the rights of root or of another user. Ask the user to run it.
 ```
 
@@ -206,16 +207,18 @@ For places that belong to you and that the agent shall change regularly, add a `
 
 ## 3. When something is refused
 
-A line that begins with `llsh: refused` says what was refused. There are three answers:
+A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
 - **It is needed.** Add a line to `~/.config/llsh.conf`. The next command can use it, and nothing has to be restarted.
 - **You do it yourself**, in your own terminal.
 
-If a command fails without such a line, the cage is usually not the reason. To be sure,
+If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.
+
+If a command fails without a line of llsh, the cage is usually not the reason. In a long output, look for the line above the end. To be sure,
 
 - run the command in your own terminal, once in bash and once in `llsh`
 - `llsh --explain gh pr list` says what happens to a program with a rule
-- `llsh --rules` shows everything that is in force.
+- `llsh --rules` shows everything that is in force
 
 Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_HIDDEN`.

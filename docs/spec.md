@@ -197,9 +197,9 @@ It has all open descriptors, the working directory, the umask, the limits, the p
 
 ### 5.4 Programs without the C library
 
-The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it. They are confined like all others, with two differences:
+The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it or do not use its functions. They are confined like all others, with two differences:
 
-- If such a program itself starts a program with a rule, the rule does not apply. `gh` then runs as an ordinary command, and says that it cannot read its login.
+- If such a program itself starts a program with a rule, the rule does not apply. `gh` then runs as an ordinary command, and says that it cannot read its configuration.
 - They give no message for files. They name the path in their own message, which can be compared with `llsh --rules`.
 
 For 32-bit programs, the loader prints that the library cannot be loaded, and goes on.
@@ -212,9 +212,10 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 |---|---|
 | a file is refused for writing, creating, deleting or renaming | `llsh: refused: write PATH. No rule allows it. If it is needed, ask the user to add a line to RULES.` |
 | a file is refused for reading | `llsh: refused: read PATH. RULES hides it, or it was replaced after this shell was started.` |
-| a service is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
+| a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
+| another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
 | a service is refused although a `connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
-| another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. lsof can do it.` |
+| another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. If it is needed, ask the user to add an allow line for PROGRAM to RULES.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
 | a program that has `allow` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No allow line in RULES matches the arguments ARGUMENTS. If it is needed, ask the user to add one.` |
 | a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get NAME. RULES says which variables it gets. If it is needed, ask the user to add it.` |
@@ -224,10 +225,14 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 For files, services and processes, the message appears
 
 - only if the ordinary permissions of the user would have allowed the access
-- when the program that was refused ends with a status other than 0; in a shell, at once
-- once for each program and kind, with up to three paths
+- when the program that was refused ends with a status other than 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else
+- once for each program and kind, with up to three paths, separated by commas
 
-[Programs without the C library](#54-programs-without-the-c-library) give a message only for services.
+A shell is a program that `/etc/shells` names. It gives the message at once, and once for each path, because it reports an error and goes on.
+
+Of these three kinds, [programs without the C library](#54-programs-without-the-c-library) get only the message for services. The broker writes it at once to the standard error of the program.
+
+For a file or a service, there is no message if the kernel answers with another error than `EACCES`. These cases are in the [next section](#7-differences-from-bash).
 
 ## 7. Differences from bash
 

@@ -24,7 +24,7 @@ npm error Your cache folder contains root-owned files, due to a bug in
 npm error previous versions of npm which has since been addressed.
 npm error To permanently fix this problem, please run:
 npm error   sudo chown -R 1000:1000 "/home/ann/.npm"
-llsh: refused: write ~/.npm/_cacache. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
+llsh: refused: write ~/.npm/_logs, ~/.npm/_cacache. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
 ```
 
 ## How it works

@@ -97,7 +97,7 @@ Another way of writing the command changes step 1 only. This is why causes A and
 
 ```
 llsh: refused: write ~/.bashrc. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
-bash: line 1: /home/ann/.bashrc: Permission denied
+/bin/bash: line 1: /home/ann/.bashrc: Permission denied
 ```
 
 ## 3. The cage
@@ -228,10 +228,12 @@ It makes the connection itself, with its own copy, because the program could oth
 
 Landlock refuses with `EACCES`, like ordinary permissions. The reason has to be added in the program that was refused, because only there it is known what the program wanted.
 
-The library replaces the functions of the C library that open, create, rename and delete files, and `connect`. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. For a setuid program, it looks at the program file at the start. The library then speaks
+The library replaces the functions of the C library that open, create, rename and delete files, and `connect`. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. It does the same for a look into another process, which can also fail with `EPERM`. For a setuid program, it looks at the program file at the start. The library then speaks
 
-- when the program ends with an error. If the program can do without the file, nothing is said.
-- at once, if the program is a shell, because a shell reports an error and goes on.
+- when the program ends with an error. If it succeeds without the file, nothing is said.
+- at once, if the program is a shell, because a shell reports an error and goes on. `/etc/shells` says which programs are shells.
+
+The line says what was refused, and not that this was the reason for the error. The library cannot know that. For example, cargo goes on without its lock files in `~/.cargo`, and then reports an error in the code.
 
 Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For their connections, the broker writes the line, because it has decided about them.
 
