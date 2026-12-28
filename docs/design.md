@@ -253,9 +253,9 @@ This is the most complex part of llsh. It is there for one requirement, that a s
 
 llsh does not limit the hosts to which a command connects ([P3](requirements.md#protection)). With llsh alone, a command can send what it can read to any host. This is looser than the sandbox of Claude Code, which by default asks the user before a command connects to a host that has not been allowed.
 
-A list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). Whoever accepts this for the limit can keep the sandbox of Claude Code around llsh: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
+A list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). Whoever accepts this for the limit can keep the sandbox of Claude Code around llsh: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well). This is a trade-off: the cage is then not as free of friction as llsh alone.
 
-If llsh gets a limit of its own later, these are the ways to it. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out.
+A limit in llsh itself is a feature request without a date. [Issue 5](https://github.com/h2suzuki/llsh/issues/5) has what is known about it.
 
 ## 6. Explaining refusals
 
@@ -334,7 +334,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 | containers, virtual machines | the host is out of reach (B1) |
 | namespaces that an ordinary user can make, as in bubblewrap | cause B: files of root belong to `nobody`. And unix sockets that are files stay reachable |
 | a small program with the rights of root, which makes the namespaces and then gives its rights up | files of root keep their owner, and a hidden `/run` closes the services there. But it hides places and not services: a socket in the home directory, or one that appears later in `/tmp`, stays reachable. It does not limit signals either, unless it also hides the processes of the host (B1). And a program with the rights of root that reads a file of the user is a new target (P2) |
-| a network namespace with a proxy that lets only named hosts through | see [The network](#54-the-network) |
+| a network namespace with a proxy that lets only named hosts through | takes `localhost` away (cause B), see [issue 5](https://github.com/h2suzuki/llsh/issues/5) |
 | only the library, for permissions and signals | a program without the C library passes it by. The library explains, and the cage protects |
 | a separate user account for commands | services would be closed without any work of llsh, but files that commands create outside the prepared directories could not be deleted by the user (B2) |
 | labels of AppArmor or SELinux | WSL 2 and Ubuntu do not offer the same one, and a label cannot look at the arguments of a program |

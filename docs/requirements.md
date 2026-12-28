@@ -119,7 +119,7 @@ These are the requirements of the maintainer. Conditions that the design has set
 
 - **P1.** The logins of the user are out of the reach of commands.
 - **P2.** llsh does not open a new way to attack the machine.
-- **P3.** llsh does not limit the hosts to which a command can connect. A user who wants such a limit can have it from the sandbox of Claude Code, which can be used together with llsh. A limit in llsh itself is considered later, if users ask for it.
+- **P3.** llsh does not limit the hosts to which a command can connect. A user who wants such a limit can have it from the sandbox of Claude Code, which can be used together with llsh. A limit in llsh itself is considered later, if users ask for it ([issue 5](https://github.com/h2suzuki/llsh/issues/5)).
 
 ### The program
 
