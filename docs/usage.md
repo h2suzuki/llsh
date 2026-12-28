@@ -171,8 +171,10 @@ The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml (cat). A default rule closes it, because logins can be there. If this is needed, ask the user to do it.
+llsh: refused: read ~/.config/gh/hosts.yml (cat). A default rule closes it, because logins can be there. If this is needed, ask the user to add "allow read ~/.config/gh/hosts.yml" to ~/.config/llsh.conf.
 ```
+
+The agent does not need this file. You do not add the line.
 
 **Signing with GnuPG** needs its key service:
 
