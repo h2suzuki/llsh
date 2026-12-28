@@ -196,7 +196,7 @@ allow codex exec ...
     everything
 ```
 
-The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
+The second agent then runs outside the cage, as if you had started it, and finds its login. Only stopping your processes stays closed to it. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
 
 ### 2.6 Change the system
 

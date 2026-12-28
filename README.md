@@ -126,7 +126,6 @@ llsh is made for agents that make mistakes. It makes an attack harder, but does 
 
 - **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed.
 - **Logins are hidden by name.** The rules list the usual places. A login at another place can be read until you add a line, and one below a directory that commands can write, such as `.env` in a repository, always.
-- **Permissions and processes.** A command cannot write to your other files, but it can change their permissions, as with `chmod -R`. It can also stop your processes.
 - **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it edits files.
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
 - **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh` on purpose; it only does not come across it by accident.

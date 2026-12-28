@@ -88,7 +88,7 @@ Indented lines belong to the `allow` line above them. If several `allow` lines f
 | `write DIRECTORY/`, `write PATH` | can do everything there, also with a hidden path below |
 | `connect SOCKET` | can connect to this socket, or to those below this directory |
 | `env NAME...` | gets these variables: with the value that the command has set, or else with that of the agent, even if it is hidden. The names can be patterns. `*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
-| `everything` | runs without a cage, and gets the environment of the agent with the hidden variables. `env` lines add what the command has set |
+| `everything` | runs without a cage, except that its signals reach only what llsh has started, and gets the environment of the agent with the hidden variables. `env` lines add what the command has set |
 
 A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
 
@@ -140,7 +140,7 @@ llsh never starts a command outside the cage because of an error.
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 
-The ordinary permissions stay in force. Changing the permissions and times of a file is not prevented.
+The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write. Elsewhere, the attempt fails with `EACCES`. Files without a name, such as pipes, are not limited.
 
 If an entry of a directory that contains a hidden path is replaced or added, commands that are already running cannot read it. This concerns only the entries of such directories, for example of the home directory.
 
@@ -175,10 +175,11 @@ The network is that of the host. No host and no port is refused.
 ### 4.4 Processes
 
 - llsh ends with the exit status of bash, or by the same signal. Processes in the background go on.
-- A command can see all processes, and can send signals as the user can. It can look into the memory and the open files only of commands of the same call, and not of a program with a rule.
-- If the agent kills llsh, bash gets `SIGTERM`. If the agent kills the process group, the broker survives, and processes that have left the group go on. If the broker itself is killed, commands that still run cannot connect any more.
+- A command can see all processes. It can send signals to everything that was started through llsh by the same user: commands and programs with a rule, no matter in which call. For another process, also of llsh itself, the signal fails with `EPERM`. A signal to a process group, or to all processes, goes to those that it may reach. Signal 0, which only asks whether a process exists, is not limited.
+- A command can look into the memory and the open files only of commands of the same call, and not of a program with a rule.
+- If the agent kills llsh, bash gets `SIGTERM`. If the agent kills the process group, the broker survives, and processes that have left the group go on. If the user kills the broker, commands that still run cannot connect, change permissions or send signals any more.
 - No command gets more rights than the user, not even through a setuid program.
-- Four system calls behave differently. `io_uring_setup`, and `connect` of the 32-bit and x32 interfaces, fail with `ENOSYS`. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
+- Some system calls behave differently. These fail with `ENOSYS`: `io_uring_setup`; `connect` and the calls for permissions, owner, times and extended attributes of the 32-bit interface; all calls of the x32 interface; and calls that are newer than llsh. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
 
 ## 5. Programs with a rule
 
@@ -188,9 +189,9 @@ A rule for `gh` is for the first `gh` in the `PATH` of the agent. Directories th
 
 ### 5.2 What it can do
 
-It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `everything`, it can do what the user can. Only setuid programs do not work.
+It can do what section 4 says, and in addition what its lines say. This is also so for everything that it starts. With `everything`, it can do what the user can, except that setuid programs do not work and that its signals reach only what llsh has started.
 
-It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and there is nothing to explain.
+It gets the environment of the agent without the hidden variables, and the variables of its `env` lines. From `PATH`, the directories that commands can write are left out. Its refusals are explained like those of a command. What it starts is in its cage, and `allow` lines are not applied to it again. With `everything`, nothing is left out except for `BASH_ENV` as in [section 2](#2-command-line), and only a refused signal is explained.
 
 ### 5.3 Start and end
 
@@ -201,7 +202,7 @@ It has all open descriptors, the working directory, the umask, the limits, the p
 The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it or do not use its functions. They are confined like all others, with two differences:
 
 - If such a program itself starts a program with a rule, the rule does not apply. `gh` then runs as an ordinary command, and says that it cannot read its configuration.
-- They give no message for files. They name the path in their own message, which can be compared with `llsh --rules`.
+- They give no message if a file is refused for reading or writing. They name the path in their own message, which can be compared with `llsh --rules`.
 
 For 32-bit programs, the loader prints that the library cannot be loaded, and goes on.
 
@@ -213,6 +214,8 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 |---|---|
 | a file is refused for writing, creating, deleting or renaming | `llsh: refused: write PATH. No rule allows it. If it is needed, ask the user to add a line to RULES.` |
 | a file is refused for reading | `llsh: refused: read PATH. RULES hides it, or it was replaced after this shell was started.` |
+| a change of permissions, owner, times or extended attributes is refused | `llsh: refused: change permissions or times of PATH. No rule allows writing there. If it is needed, ask the user to add a line to RULES.` |
+| a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started by a command. If it has to be stopped, ask the user to do it.` |
 | a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
 | another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
 | a service is refused although a `connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
@@ -223,7 +226,7 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 
 `RULES` is the rule file. Paths below the home directory begin with `~/`.
 
-For files, services and processes, the message appears
+For files, services, signals and processes, the message appears
 
 - only if the ordinary permissions of the user would have allowed the access
 - when the program that was refused ends with a status other than 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else
@@ -231,7 +234,7 @@ For files, services and processes, the message appears
 
 A shell is a program that `/etc/shells` names. It gives the message at once, and once for each path, because it reports an error and goes on.
 
-Of these three kinds, [programs without the C library](#54-programs-without-the-c-library) get only the message for services. The broker writes it at once to the standard error of the program.
+Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions or times. The broker writes them at once to the standard error of the program.
 
 For a file or a service, there is no message if the kernel answers with another error than `EACCES`. These cases are in the [next section](#7-differences-from-bash).
 
@@ -242,11 +245,13 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | Command | What happens |
 |---|---|
 | `sudo`, `su`, `crontab`, and other setuid or setgid programs | no additional rights |
+| `chmod`, `chown`, `touch` and `setfattr` for a file that commands cannot write | refused |
+| `kill`, `pkill`, `fuser -k` for a process that was not started through llsh | refused |
 | `strace -p`, `gdb -p` for a process of an earlier command, where `ptrace_scope` is 0 | refused |
 | `ss -p` with options that no rule names | shows a port without its process, if the process belongs to another call |
 | ssh to a host that is not in `known_hosts`, or with `ControlMaster` and a socket in `~/.ssh` | ssh cannot write there. The user connects once in the own terminal |
 | a file of a `write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
-| a program that cannot do without `io_uring`, or a 32-bit program that opens a connection | `Function not implemented` |
+| a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
 | bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `everything` in a rule, they work |
 | Podman, snaps | mounts are refused, and they need setuid programs. They do not work |
 | Windows programs in WSL | refused by `hide /run/WSL` in the shipped rules |
@@ -265,7 +270,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **C. Rules** | arguments and rules with the expected decision. What a program with a rule and its children can reach. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed |
-| **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking and deleting, in each kind of place, also through links, second mounts and `/proc/NUMBER/root` |
+| **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |
 
 When llsh is complete, the measurement that the [goal](requirements.md#2-the-goal) names is made on WSL 2, where the failures were recorded.
