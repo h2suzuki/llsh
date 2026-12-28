@@ -10,13 +10,12 @@ Check a design against every requirement below before you propose it.
 
 - A proposal that misses one of them is not ready to be shown.
 - Requirements are not traded against each other. *Simple*, for example, means the simplest design that meets all of them.
-- A condition that is not listed here is a choice of the design. Whoever works on the design changes it, and gives the reason. Do not present it as a requirement, and do not ask the maintainer to give it up.
-- An answer to one question is not a reason to replace the design. If a new design is needed, start again from this list.
+- A condition that is not listed here is a choice of the design.
 
 ## Purpose
 
 1. **The sandbox causes no failures and no retries.** An agent does not spend tokens on it. The measure is that these failures are gone, not that there are fewer.
-2. **The host stays within reach.** The agent can examine it and change it.
+2. **The host stays within reach.** The agent can examine it and change it. What needs `sudo`, it asks the user to do.
 3. **Nothing invites mistakes.** Where a command runs does not depend on how it is written, and the agent never has to find out by trying.
 4. **Ordinary work stays ordinary.** The sandbox brings no trouble of its own. For example, a file that is made inside belongs to the user, who can change and delete it.
 5. **Error messages are helpful.**
@@ -65,20 +64,10 @@ Check a design against every requirement below before you propose it.
 
 The design can use these, but does not have to:
 
-- root rights for the installation, and a part of llsh that has privileges
+- root rights for the installation
 - namespaces, and parts of bubblewrap or socat, together with Landlock
 - rootless Docker only. Rootful Docker and privileged containers can be closed
 - leaving programs with a sandbox of their own, such as Codex, to that sandbox
 - environment variables that come in from outside. From inside to outside they pass a check
-- a broker. It is expected beside bash, outside the sandbox. A design that puts it elsewhere derives this from a requirement
-
-The requirements speak of the commands that an agent issues. They do not distinguish between accident and intent.
-
-## Open
-
-The requirements do not settle these points. The design does, and gives the reason:
-
-- whether the first release controls which hosts a command can reach
-- whether a line for `ssh` in the configuration is the special treatment that requirement 19 excludes
-- how a change is installed that needs root rights
-- what happens when something outside runs a file that was written inside
+- a broker beside bash, outside the sandbox
+- an open network, without a limit on the servers that a command can reach
