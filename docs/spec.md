@@ -77,7 +77,7 @@ The file is read for each call of llsh. `#` at the beginning of a line or after 
 | `cannot get $NAME...` | they do not get these environment variables. The names can be patterns |
 | `cannot connect to SOCKET` | they cannot connect to this socket or to those below this directory, although every other user could |
 | `can read PATH` | they can read this path, although a `cannot read` line closes it. The path can be a pattern |
-| `can connect to SOCKET` | they can connect to this unix socket, or to those below this directory |
+| `can connect to SOCKET` | they can connect to this unix socket, or to those below this directory. The path can be a pattern |
 | `can get $NAME...` | they get these variables, although a `cannot get` line covers them. The names can be patterns |
 | `allow PROGRAM [ARGUMENTS]` | this program with these arguments gets more than other commands: what the indented lines below say |
 
@@ -87,7 +87,7 @@ Indented lines belong to the `allow` line above them. If several `allow` lines f
 |---|---|
 | `can read PATH` | it can read this path although a `cannot read` line closes it |
 | `can write DIRECTORY/`, `can write PATH` | it can do everything there, also with a closed path below |
-| `can connect to SOCKET` | it can connect to this socket, or to those below this directory |
+| `can connect to SOCKET` | it can connect to this socket, or to those below this directory. The path can be a pattern |
 | `can get $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if a `cannot get` line covers it. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
 | `can do everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `can get` lines add what the command has set |
 
@@ -271,7 +271,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | ssh to a host that is not in `known_hosts`, or with `ControlMaster` and a socket in `~/.ssh` | ssh cannot write there. The user connects once in the own terminal |
 | a file of a `can write` line for a single file, changed with `sed -i` or an editor that replaces the file | refused, because the directory cannot be written |
 | a program that cannot do without `io_uring`, or a 32-bit program that opens a connection or changes permissions | `Function not implemented` |
-| bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `can do everything` in a rule, they work |
+| bubblewrap, Flatpak, and the sandboxes that agents bring themselves | mounts are refused. With `can do everything` in a rule, they work. For the sandbox of Claude Code around llsh, see [Usage](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | Podman, snaps | mounts are refused, and they need setuid programs. They do not work |
 | Windows programs in WSL | refused by `cannot connect to /run/WSL` in the shipped rules |
 | a hard link from a writable directory to a file outside | `Invalid cross-device link` |

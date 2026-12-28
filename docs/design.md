@@ -204,6 +204,10 @@ A rule can contain the line `can do everything`. The program then has the rights
 - `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. Without a cage, `fuser -k` could stop every process of the user, and `ss` could write a file. So their rules name only what shows something. The rule file that comes with llsh contains them.
 - another agent, which your agent starts for a part of the work. It has its own limits, or its commands go through llsh again if it is connected to it.
 
+**Why no rule can allow a mount.** Landlock [refuses every change of the mounts](https://docs.kernel.org/userspace-api/landlock.html#filesystem-topology-modification) as soon as it limits files. Its rules hold for what lies below a directory, and a mount would change what lies there. It knows no right for this that a line of the rule file could give. A program can mount only if it runs without a cage.
+
+This is why the sandbox of Claude Code does not start inside llsh. A rule for the program that sets it up would not help. Claude Code starts this program through an open descriptor and not by a name, so that no `allow` line can name it. The program also closes unix sockets, over which a command reaches the broker, so that no program with a rule would start any more. But the sandbox can be told to leave out this program: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
+
 ## 5. Services
 
 ### 5.1 The way around the cage
@@ -249,7 +253,7 @@ This is the most complex part of llsh. It is there for one requirement, that a s
 
 llsh does not limit the hosts to which a command connects. This is a choice of the design, and it is looser than the sandbox of Claude Code. That one, by default, asks the user before a command connects to a host that has not been allowed. With llsh, a command can send what it can read to any host.
 
-The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out.
+The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out. Who needs the limit can keep the sandbox of Claude Code around llsh, [at a price](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
 
 ## 6. Explaining refusals
 
@@ -369,7 +373,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | E5 other agents keep their limits | met | | 4.4 |
 | P1 logins out of reach | partly | medium | 3.2, 7. Missing: logins that no rule names, those below a writable directory, and the one of `gh` (C2) |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
-| P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one |
+| P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one, and can be kept as well |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows. Other processors than x86-64 are not considered |
 | L2 home directory | met | | 7 |
 | L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. Each change of permissions or times, and each signal, takes a way through the broker. This counts when an archive with many files is unpacked |

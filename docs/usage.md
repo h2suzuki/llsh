@@ -33,7 +33,7 @@ In `~/.claude/settings.json`:
 
 Both ways to llsh are needed. With `CLAUDE_CODE_SHELL` alone, Claude Code takes `/bin/bash` without a warning if the path is wrong.
 
-The last line is needed as well. With the sandbox and llsh together, no command runs: Claude Code sets the sandbox up through its shell, which is llsh, and in the cage mounts are refused. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. It would not help to use llsh only inside the sandbox. Commands could then do only what both allow, and the sandbox forbids the unix sockets that llsh needs to start a program with a rule, so that `gh` would not find its login. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings.
+The last line is needed as well. With its sandbox on, Claude Code runs no command at all through llsh: it sets the sandbox up inside the cage, and a mount is not possible there. Every command then ends with `apply-seccomp: mount(MS_PRIVATE): Operation not permitted` or a similar message. Look for `sandbox` in `.claude/settings.json` and `.claude/settings.local.json` of the project as well, because they win over your own settings. If you need both, for example for the limit of the network, see [section 2.7](#27-keep-the-sandbox-of-claude-code-as-well).
 
 Claude Code tries to save the state of your shell in `~/.claude/shell-snapshots`, which it cannot do in the cage. It then starts a login shell for each command, which reads your profile. A login that your profile puts into a variable is then visible to commands, so keep logins out of it.
 
@@ -110,6 +110,7 @@ The agent needs no instructions about llsh.
 | [use Docker or another service](#24-use-docker-or-another-service) | a rule |
 | [let one agent call another](#25-let-one-agent-call-another) | a rule |
 | [change the system](#26-change-the-system) | nothing. You do the step that needs `sudo` |
+| [keep the sandbox of Claude Code as well](#27-keep-the-sandbox-of-claude-code-as-well) | a rule, and other settings of Claude Code |
 
 All rules are lines in `~/.config/llsh.conf`.
 
@@ -227,6 +228,44 @@ llsh: refused: more rights for sudo. No command can get the rights of root or of
 ```
 
 For places that belong to you and that the agent shall change regularly, add a `can write` line.
+
+### 2.7 Keep the sandbox of Claude Code as well
+
+*Commands shall connect only to hosts that you have allowed. llsh does not limit the network, but the sandbox of Claude Code does.*
+
+By default, the two do not work together. The last step of the sandbox closes unix sockets, and has to mount something for this. In a cage, the kernel refuses every mount, and [no rule can allow it](design.md#44-programs-without-a-cage). But this step can be left out, because llsh decides about unix sockets itself. The sandbox then needs only one thing from llsh: its way to the network is a socket of Claude Code, to which commands have to connect.
+
+First create a directory for this socket, with `mkdir -p ~/.local/state/claude-relay`. It must not lie in `/tmp`, where a command could exchange the socket. In `~/.claude/settings.json`, add to `env`, and replace the line `sandbox`:
+
+```json
+{
+  "env": {
+    "TMPDIR": "/home/ann/.local/state/claude-relay",
+    "CLAUDE_CODE_TMPDIR": "/tmp"
+  },
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowAllUnixSockets": true,
+      "allowedDomains": ["github.com", "registry.npmjs.org"]
+    },
+    "excludedCommands": ["gh *"]
+  }
+}
+```
+
+In `~/.config/llsh.conf`:
+
+```
+can connect to ~/.local/state/claude-relay/claude-http-*.sock
+```
+
+Like the settings in section 1, these have not been tried with llsh itself yet. A command can then do what both allow, and no more. This has a price:
+
+- Each directory that commands shall write needs a line in both files. In the settings of Claude Code, this is `sandbox.filesystem.allowWrite`. Only the directory of the project and one for temporary files are allowed there from the beginning.
+- `gh` does not find its login in the sandbox, because the sandbox applies [the `Read` rules](#the-tools-of-the-agent-itself), too, and to every program. `excludedCommands` lets `gh` run with llsh alone. Its connections are then not limited, it cannot write to its `TMPDIR`, and whether the exception applies depends on how the command is written.
+- What the sandbox refuses, llsh does not explain. `Read-only file system` and `Connection blocked by network allowlist` come from the sandbox.
+- Files of root belong to `nobody` again, and a command does not reach a server that you have started, or that an earlier command has.
 
 ## 3. When something is refused
 
