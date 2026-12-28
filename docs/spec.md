@@ -42,7 +42,7 @@ The program and the library are written in C and use only the C library.
 |---|---|
 | `llsh` | an interactive bash in the cage |
 | `llsh [arguments of bash]` | `/bin/bash` with these arguments, in the cage |
-| `llsh --rules` | prints the rules in force, with patterns and links resolved, and ends |
+| `llsh --rules` | prints the rules in force, with patterns and links resolved, says which lines have no effect and why, and ends |
 | `llsh --explain PROGRAM [ARGUMENT...]` | prints what would happen to this program with these arguments, and the line that decides, and ends. The program is not started |
 
 The options count only as the first argument. If `llsh` is started by a command, it starts bash in the same cage, and the options work as well. llsh finds this out by asking for the broker, not from a variable.
@@ -51,15 +51,17 @@ The options count only as the first argument. If `llsh` is started by a command,
 
 ### 3.1 Lines
 
-The file is read each time. `#` at the beginning of a line or after white space begins a comment. Every other line is empty or one of these:
+The file is read for each call of llsh. `#` at the beginning of a line or after white space begins a comment. Every other line is empty or one of these:
 
 | Line | Meaning |
 |---|---|
-| `write DIRECTORY` | commands can do everything below this directory. If it does not exist, it is created |
-| `hide PATH` | commands cannot read this file or the files below this directory, and cannot connect to sockets there. The path can be a pattern as in `glob(7)`, and does not have to exist |
+| `write DIRECTORY/` | commands can do everything below this directory. If it does not exist, it is created |
+| `write PATH` | the same without the `/` at the end: an existing directory, or a single file. The content of a file can be changed, but the file cannot be replaced, renamed or deleted. If there is nothing at this path, the line has no effect |
+| `hide PATH` | commands cannot read this file or the files below this directory, and cannot connect to sockets there. The path can be a pattern as in `glob(7)` |
 | `hide $NAME` | commands do not get this environment variable. The name can be a pattern |
 | `read PATH` | commands can read this path, although it lies below a hidden one. The path can be a pattern |
-| `connect SOCKET` | commands can connect to this unix socket, or to those below this directory. The line has no effect if the path leads through a `write` directory |
+| `connect SOCKET` | commands can connect to this unix socket, or to those below this directory |
+| `env NAME...` | commands get these variables, although a `hide` line covers them. The names can be patterns |
 | `allow PROGRAM [ARGUMENTS]` | this program with these arguments gets more than other commands: what the indented lines below say |
 
 Indented lines belong to the `allow` line above them. If several `allow` lines follow each other, the indented lines belong to all of them. Comments and empty lines do not count. An `allow` line to which no indented line belongs is an error. The indented lines are:
@@ -67,14 +69,21 @@ Indented lines belong to the `allow` line above them. If several `allow` lines f
 | Line | The program |
 |---|---|
 | `read PATH` | can read this path although it is hidden |
-| `write DIRECTORY` | can do everything below this directory |
-| `connect SOCKET` | can connect to this socket |
-| `env NAME...` | gets these variables: with the value that the command has set, or else with that of the agent, even if it is hidden. The names can be patterns |
-| `everything` | runs without a cage, and gets the whole environment of the agent |
+| `write DIRECTORY/`, `write PATH` | can do everything there, also with a hidden path below |
+| `connect SOCKET` | can connect to this socket, or to those below this directory |
+| `env NAME...` | gets these variables: with the value that the command has set, or else with that of the agent, even if it is hidden. The names can be patterns. `*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
+| `everything` | runs without a cage, and gets the environment of the agent with the hidden variables. `env` lines add what the command has set |
 
 A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name without `/`.
 
-What gives something wins over `hide`: `read`, `write` and `connect` lines hold below a hidden path. No other path can lie below a `write` directory, or lead through one by a symbolic link.
+What gives something wins over `hide`: `read`, `write`, `connect` and `env` lines hold below a hidden path or for a hidden variable.
+
+A line for a path, socket or program that does not exist has no effect, except for `write DIRECTORY/`, which creates the directory.
+
+**Paths below a directory that commands can write.** Commands could exchange what is there, also by a symbolic link that leads somewhere else. If a path lies below such a directory, or leads through one by a symbolic link, then
+
+- a `read`, `write` or `connect` line has no effect
+- a `hide` line is an error, also if the path does not exist, because nothing can be taken away there. A line `write ~/` is therefore not possible together with the lines that hide logins
 
 ### 3.2 Arguments
 
@@ -96,8 +105,9 @@ llsh prints `llsh: ` with the reason and, for an error in the rule file, the num
 
 - there is no rule file, or it contains anything else than described above
 - commands could write to the rule file or to the files of llsh
-- a path lies below a `write` directory, except in a `connect` line, or a `write` line names something that is not a directory
-- the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1
+- the path of a `hide` line lies below a directory that commands can write, or leads through one
+- a `write` line with `/` at the end names something that is not a directory
+- the kernel does not offer what the cage needs: Landlock ABI 3 (Linux 6.2), seccomp notifications, `unix_diag`, and `ptrace_scope` 0 or 1, or no Yama
 - anything else fails before bash has started
 
 llsh never starts a command outside the cage because of an error.
@@ -109,7 +119,8 @@ llsh never starts a command outside the cage because of an error.
 | Place | A command can |
 |---|---|
 | below a `write` directory | everything |
-| a hidden path | see the name, and nothing else |
+| a file in a `write` line | read it and change its content |
+| a hidden path | see names, sizes, times and owners, but no content |
 | `/dev`, `/proc` | read and write as the user can. In `/dev/shm`, everything |
 | everywhere else | read and execute as the user can |
 

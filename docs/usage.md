@@ -89,10 +89,14 @@ All rules are lines in `~/.config/llsh.conf`.
 *You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
 
 ```
-write ~/src
+write ~/src/
 ```
 
 Name the directory that contains your repositories, not each of them. The agent can then also clone, and can make worktrees next to a repository. If a tool keeps its downloads at a place that is not in the file, the first attempt says so, and you add a line.
+
+This has to be a directory of its own. `write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be hidden.
+
+**uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
 ### 2.2 Push, open a pull request, sign
 
@@ -149,7 +153,7 @@ Services that belong to you are closed until you open them:
 ```
 allow docker
     connect $XDG_RUNTIME_DIR/docker.sock
-    write ~/.docker
+    write ~/.docker/
     env *
 
 allow systemctl --user (status|restart) web\.service

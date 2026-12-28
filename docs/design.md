@@ -112,14 +112,14 @@ llsh requires Landlock ABI 3 (Linux 6.2), which covers all the rights for files 
 
 The broker's child builds the rule set in this order:
 
-1. **Reading** is allowed everywhere except for the paths that a `hide` line names. Landlock can only allow, and a rule for a directory covers everything below. Therefore a directory with a hidden path below can be listed, but gets no rule for its files. Its entries get one each, and those that contain the hidden path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
-2. **Writing** is allowed below the directories in `write` lines, with all rights.
-3. What a `read` line gives back below a hidden path gets a rule of its own.
+1. **Reading** is allowed everywhere except for the paths that a `hide` line names. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a hidden path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the hidden path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
+2. **Writing** is allowed below the directories in `write` lines, with all rights. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
+3. What a `read` line gives back below a hidden path gets a Landlock rule of its own.
 4. `/dev`, `/proc` and `/dev/shm` stay usable as they are for the user.
 
 If a file system is mounted in two places, a hidden path is hidden under both names. The broker finds them in `/proc/self/mountinfo`.
 
-Because these rules are for the entries that exist at the start, a command that is already running cannot read an entry that is replaced later, such as a new `~/.gitconfig`. The next one can.
+Because Landlock rules are for the entries that exist at the start, a command that is already running cannot read an entry that is replaced later, such as a new `~/.gitconfig`. The next one can.
 
 ### 3.3 System calls
 
@@ -247,9 +247,9 @@ The program contains no names of tools, services or agents. What concerns a part
 
 **Why in the home directory.** Commands cannot write there, so the rule file in `~/.config` and the program in `~/.local` are as safe as they would be in `/etc` and `/usr/local`. What can change them is the agent itself with its own tools for editing, because these are not commands. The agent asks its user before it uses them, or its settings forbid it. If a user wants to rely on root instead, llsh can be installed into `/usr/local`, and then its rules are in `/etc/llsh.conf`.
 
-**Why a rule can be refused.** A rule is worth nothing if a command can change what it means. llsh therefore does not accept a path that leads through a directory that commands can write, and does not start if commands could write to the rule file or to llsh.
+**Why a line can have no effect.** A rule is worth nothing if a command can change what it means. A path that leads through a directory that commands can write is such a case: a command could put a link to another place there. llsh ignores a line that would open something in this way. If the line hides something, llsh does not start, because it cannot do what the line says. It does not start either if commands could write to the rule file or to llsh.
 
-**Why directories for programs are not writable.** The rules that come with llsh open the download directories of package managers, but not those for installed programs, such as `~/.cargo/bin`. The user and the agent have these in their `PATH`, and would run what a command puts there.
+**Why directories for programs are not writable.** The rules that come with llsh open the download directories of package managers, but not those for installed programs, such as `~/.cargo/bin`. The user and the agent run what is there, outside the cage, and a command could have replaced it. uv keeps downloads and installed programs together in `~/.local/share/uv`, so this directory is not opened either.
 
 **Why logins are hidden by name.** The alternative is to name what commands can read in the home directory, and to leave out the rest. Then a login that nobody has thought of is safe. But every tool that is installed in the home directory would need a line, and without it would fail. This is cause C again. llsh therefore names the logins. Environment variables are hidden by patterns such as `*_TOKEN`, which also cover unknown ones.
 

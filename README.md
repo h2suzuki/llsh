@@ -79,7 +79,7 @@ make
 make install
 ```
 
-This puts llsh into `~/.local` and its rules into `~/.config/llsh.conf`. It does not need root. Open this file and change the first rule, `write ~/src`, to the directory that contains your repositories. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
+This puts llsh into `~/.local` and its rules into `~/.config/llsh.conf`. It does not need root. Open this file and change the first rule, `write ~/src/`, to the directory that contains your repositories. It cannot be the home directory itself, because the logins are there. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
 
 To install it for all users of a machine, use `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rules are in `/etc/llsh.conf`.
 
