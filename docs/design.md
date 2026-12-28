@@ -59,7 +59,7 @@ llsh takes the place of bash. The agent starts it instead of `/bin/bash`, with t
 | **library** | in every program in the cage | passes programs that have a rule on to the broker, and explains refusals |
 | **rule file** | `~/.config/llsh.conf` | says what is allowed |
 
-*Outside* always means: not in the cage of the commands. A program gets there only through the broker, and only if a rule names it. It is then in a cage of its own, like `gh`, or in none if its rule says `everything`.
+*Outside* always means: not in the cage of the commands. A program gets there only through the broker, and only if a rule names it. It is then in a cage of its own, like `gh`, or in none if its rule says `can do everything`.
 
 The cage protects. The library only helps: a program without it can do less, not more.
 
@@ -82,7 +82,7 @@ The rule file contains
 
 ```
 allow gh (pr|issue|repo) ...
-    read ~/.config/gh
+    can read ~/.config/gh
 ```
 
 1. bash resolves the line. It makes a pipe and is about to start two programs: `gh` with the arguments `pr` and `list`, and `head` with `-3`.
@@ -115,9 +115,9 @@ llsh requires Landlock ABI 3 (Linux 6.2), which covers all the rights for files 
 
 The broker's child builds the rule set in this order:
 
-1. **Reading** is allowed everywhere except for the paths that a `noread` line names. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a closed path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the closed path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
-2. **Writing** is allowed below the directories in `write` lines, with all rights. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
-3. What a `read` line gives back below a closed path gets a Landlock rule of its own.
+1. **Reading** is allowed everywhere except for the paths that a `cannot read` line names. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a closed path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the closed path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
+2. **Writing** is allowed below the directories in `can write` lines, with all rights. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
+3. What a `can read` line gives back below a closed path gets a Landlock rule of its own.
 4. `/dev`, `/proc` and `/dev/shm` stay usable as they are for the user.
 
 If a file system is mounted in two places, a closed path is closed under both names. The broker finds them in `/proc/self/mountinfo`.
@@ -192,14 +192,14 @@ The program is exposed to things that a command controls. Each needs an answer:
 |---|---|---|
 | the arguments | `gh auth token` prints the login, and so does `gh config get` with the right name | the rule names the subcommands that are safe. Every other one, also one that comes with a new version, runs in the cage of the commands, without the login |
 | the name | a script `./gh` in the repository, or a program of this name in a directory that commands can write | only the first `gh` in the `PATH` of the agent has the rule. Directories that commands can write are left out of this `PATH`, also for what `gh` itself starts |
-| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent, without the withheld variables. Of the variables that the command sets, only those get through that an `env` line names |
+| the environment | `LD_PRELOAD=/tmp/own.so gh` loads foreign code into `gh` | the program gets the environment of the agent, without the withheld variables. Of the variables that the command sets, only those get through that a `can get` line names |
 | the repository | `gh` runs `git`, and `git` runs what `.git/config` names | the program is in a cage of its own: what every command can do, and what its rule adds. Without it, one line in `.git/config` would have all rights of the user |
 
 The cage for `gh`, and naming what is safe, replace a list of dangerous options, variables and settings for each tool. Such a list would never be complete.
 
 ### 4.4 Programs without a cage
 
-A rule can contain the line `everything`. The program then has the rights of the user, except that setuid programs do not work. This is for programs to which a cage does not apply:
+A rule can contain the line `can do everything`. The program then has the rights of the user, except that setuid programs do not work. This is for programs to which a cage does not apply:
 
 - `lsof`, `fuser` and `ss`. Landlock does not let a command look into processes of an earlier command, and `lsof -i :3000` would end with nothing found, although a server uses the port. An agent would take this for a fact. Without a cage, `fuser -k` could stop every process of the user, and `ss` could write a file. So their rules name only what shows something. The rule file that comes with llsh contains them.
 - another agent, which your agent starts for a part of the work. It has its own limits, or its commands go through llsh again if it is connected to it.
@@ -226,7 +226,7 @@ The kernel has no such identity for a part of a user ([Alternatives](#9-alternat
 - The name service, the log and the system bus run as another user and are there for everybody. They are open, and `systemctl status` works.
 - A socket in the abstract namespace has no permissions. It is open if its server runs as another user.
 - A server that a command has started is open, although other users could not connect. Test databases, build daemons, and a tmux of the agent work without a rule, also from one command to the next.
-- A `connect` line opens a service of the user. It works only if the path does not lead through a directory that commands can write. A command could otherwise put another socket in its place.
+- A `can connect to` line opens a service of the user. It works only if the path does not lead through a directory that commands can write. A command could otherwise put another socket in its place.
 
 This needs no list of services, and a new one falls into the right group by itself. The [specification](spec.md#43-services-and-network) has the exact conditions.
 
@@ -264,11 +264,11 @@ The line says what was refused, and not that this was the reason for the error. 
 
 Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, it writes the line itself.
 
-A withheld environment variable is not an error that a program could report. It is simply not there. Therefore the variable `LLSH_NOENV` contains the names of those that were left out, so that `env` shows the reason.
+A withheld environment variable is not an error that a program could report. It is simply not there. Therefore the variable `LLSH_WITHHELD` contains the names of those that were left out, so that `env` shows the reason.
 
 ## 7. The rule file
 
-There is one file. `write`, `read`, `connect` and `env` say what all commands can do. `noread`, `noconnect` and `noenv` say what they cannot do. `allow` is for single programs. It is read for each call of llsh, so that a change applies at once.
+There is one file. Each of its lines is a sentence with `can` or `cannot` that leaves out its subject. This is all commands, as in `can write ~/src/` or `cannot read ~/.ssh`, or the program of the `allow` line above. It is read for each call of llsh, so that a change applies at once.
 
 The program contains no names of tools, services or agents. What concerns a particular one is a line in the file, in the same form for all.
 
@@ -310,12 +310,12 @@ These ways stay open. How much each of them weighs, is in [section 10](#10-how-t
 | see the names, sizes and times of the user's files, also of closed ones | Landlock does not cover this |
 | change the priority and the limits of the user's processes, as with `renice`, or send them a signal in a roundabout way, such as `fcntl` with `F_SETOWN`. Change the attributes that `chattr` sets | the filter does not cover this. It does little damage, or does not happen by mistake |
 | read a login that no rule names, also in `~/.bashrc` or `~/.profile` | logins are closed by name, see [the rule file](#7-the-rule-file) |
-| read a login below a `write` directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
+| read a login below a writable directory, such as `.env` in a repository or `~/.cache/huggingface/token` | nothing can be left out there, see [Files](#32-files) |
 | write something that runs outside the cage later. For example, the user runs a Makefile. The agent itself runs `git status`, which runs what `.git/config` names, and it reads its settings in the repository, which can contain hooks. `uvx` and `npx`, used by the user, run what is in `~/.cache` and `~/.npm` | the agent and the user work in the same files as the commands. If these files were protected, `git config`, `npm install` and similar commands would fail |
 | run with all rights of the user, if the agent does not start llsh | see [above](#71-how-a-command-gets-to-llsh) |
 | get the login of `gh` on purpose: from `gh auth git-credential`, or from a program that `gh` starts, such as `PAGER` or a line in `.git/config` | `git push` over https needs the first, and a program passes its rights on to what it starts. The login does not appear by accident. If the agent must not have a right at GitHub, use a login without this right |
-| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. `noconnect` closes such a service |
-| do what the user has opened: with Docker, reach every file of the user; with the `ssh-agent`, log in wherever the key is accepted; with a program that has `everything`, what the options of this program can do | a rule gives what it says |
+| ask a service that is open for everybody and looks at the name of the user, for example the system bus for a restart of the machine, or PostgreSQL for the databases of the user | the connection carries the name of the user. A `cannot connect to` line closes such a service |
+| do what the user has opened: with Docker, reach every file of the user; with the `ssh-agent`, log in wherever the key is accepted; with a program that `can do everything`, what the options of this program can do | a rule gives what it says |
 | read what the user types in another terminal while it runs, and write there | the terminals belong to the same user, and programs such as tmux need to open new ones |
 | send a datagram to a unix socket without `connect` | the filter does not see the address |
 
@@ -367,7 +367,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | E3 instead of the built-in sandbox | met | | 7.1 |
 | E4 the agent outside | met | | 1, and the [settings](usage.md#the-tools-of-the-agent-itself) of the agent |
 | E5 other agents keep their limits | met | | 4.4 |
-| P1 logins out of reach | partly | medium | 3.2, 7. Missing: logins that no rule names, those below a `write` directory, and the one of `gh` (C2) |
+| P1 logins out of reach | partly | medium | 3.2, 7. Missing: logins that no rule names, those below a writable directory, and the one of `gh` (C2) |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
 | P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows. Other processors than x86-64 are not considered |

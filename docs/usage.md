@@ -72,7 +72,7 @@ None of these settings has been tried with llsh, because it is not implemented y
 
 ### The tools of the agent itself
 
-llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `noread` lines of `llsh.conf`. If you change one, change the other:
+llsh confines what an agent starts through its shell. The tools with which it reads and edits files are part of the agent and run outside the cage. So do programs that the agent starts without a shell, such as MCP servers. Keep the rules that your agent has for them. They should forbid it to read the logins in part 2 of `llsh.conf`, and to edit `~/.config/llsh.conf` and the setting that selects llsh. For Claude Code, add this to `~/.claude/settings.json`. It names the same places as the `cannot read` lines of `llsh.conf`. If you change one, change the other:
 
 ```json
 {
@@ -118,12 +118,12 @@ All rules are lines in `~/.config/llsh.conf`.
 *You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
 
 ```
-write ~/src/
+can write ~/src/
 ```
 
 Name the directory that contains your repositories, not each of them. The agent can then also clone, and can make worktrees next to a repository. If a tool keeps its downloads at a place that is not in the file, the first attempt says so, and you add a line.
 
-This has to be a directory of its own. `write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
+This has to be a directory of its own. `can write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
 
 **uv** keeps downloads in `~/.cache/uv`, which works. It installs Python versions and tools into `~/.local/share/uv`, and there commands cannot write: your own terminal runs these programs, outside the cage. Run `uv python install` and `uv tool install` yourself. If the agent shall use `uvx`, set `UV_TOOL_DIR` to a directory below `~/.cache` for it.
 
@@ -151,7 +151,7 @@ The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml. A noread line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
+llsh: refused: read ~/.config/gh/hosts.yml. A "cannot read" line in ~/.config/llsh.conf closes it, or it was replaced after this shell was started.
 ```
 
 **Signing with GnuPG** needs its key service:
@@ -159,8 +159,8 @@ llsh: refused: read ~/.config/gh/hosts.yml. A noread line in ~/.config/llsh.conf
 ```
 allow gpg --status-fd=2 -bsau .*
 allow gpg --keyid-format=long --status-fd=1 --verify .* -
-    write ~/.gnupg/
-    connect $XDG_RUNTIME_DIR/gnupg/
+    can write ~/.gnupg/
+    can connect to $XDG_RUNTIME_DIR/gnupg/
 ```
 
 The two lines are what git uses to sign and to verify. Do not write `allow gpg` alone: with other arguments, `gpg` exports private keys, and changes the settings of its key service, which runs outside the cage.
@@ -183,24 +183,24 @@ Services that belong to you are closed until you open them:
 
 ```
 allow docker
-    connect $XDG_RUNTIME_DIR/docker.sock
-    write ~/.docker/
-    env *
+    can connect to $XDG_RUNTIME_DIR/docker.sock
+    can write ~/.docker/
+    can get $*
 
 allow systemctl --user (status|restart) web\.service
-    connect $XDG_RUNTIME_DIR/bus
-    connect $XDG_RUNTIME_DIR/systemd/private
+    can connect to $XDG_RUNTIME_DIR/bus
+    can connect to $XDG_RUNTIME_DIR/systemd/private
 ```
 
-The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `env *` lets a command set variables for it, as in `TAG=test docker compose up`. It is right only here, because such a command can do everything already.
+The first rule is wide. Docker can mount every directory, so a command that uses Docker can reach all of your files. `can get $*` lets a command set variables for it, as in `TAG=test docker compose up`. It is right only here, because such a command can do everything already.
 
 This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
 
-tmux keeps its socket in `/tmp`, where commands could exchange it, so a `connect` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
+tmux keeps its socket in `/tmp`, where commands could exchange it, so a `can connect to` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
 
 The second rule is narrow. It allows two actions for one service, and nothing after it.
 
-If a test framework talks to Docker itself, without the program `docker`, write the `connect` line without indentation. It is then for all commands.
+If a test framework talks to Docker itself, without the program `docker`, write the `can connect to` line without indentation. It is then for all commands.
 
 ### 2.5 Let one agent call another
 
@@ -208,10 +208,10 @@ If a test framework talks to Docker itself, without the program `docker`, write 
 
 ```
 allow codex exec ...
-    everything
+    can do everything
 ```
 
-The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
+The second agent then runs outside the cage, as if you had started it, and finds its login. It has the limits that you have given it in its own settings: its own sandbox, or llsh if its settings [connect](#1-connect-your-agent) it. llsh does not hand on the `BASH_ENV` of the first agent. An agent that is connected only by this variable, such as `agy`, is therefore not connected when a command starts it. Leave its own sandbox on if you allow this. Note that `can do everything` relies on the second agent. Its own tools can edit your files, and options on its command line can change its settings. If this matters, name the options that you allow in place of `...`.
 
 ### 2.6 Change the system
 
@@ -226,7 +226,7 @@ sudo: If sudo is running in a container, you may need to adjust the container co
 llsh: refused: more rights for sudo. No command can get the rights of root or of another user. Ask the user to run it.
 ```
 
-For places that belong to you and that the agent shall change regularly, add a `write` line.
+For places that belong to you and that the agent shall change regularly, add a `can write` line.
 
 ## 3. When something is refused
 
@@ -244,4 +244,4 @@ If a command fails without a line of llsh, the cage is usually not the reason. I
 - `llsh --explain gh pr list` says what happens to a program with a rule
 - `llsh --rules` shows everything that is in force
 
-Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_NOENV`.
+Programs written in Go give no line for files. The [specification](spec.md#54-programs-without-the-c-library) says how to read their messages. If a variable seems to be missing, look at `LLSH_WITHHELD`.
