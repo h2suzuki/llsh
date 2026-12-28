@@ -119,7 +119,7 @@ These are the requirements of the maintainer. Conditions that the design has set
 
 - **P1.** The logins of the user are out of the reach of commands.
 - **P2.** llsh does not open a new way to attack the machine.
-- **P3.** *Not settled:* a limit for the hosts to which a command can connect. The maintainer has proposed a way to do it, with a proxy (socat), and would have accepted a first stage without it. As there are no stages (R1), it belongs to the first release, unless the maintainer decides otherwise.
+- **P3.** llsh does not limit the hosts to which a command can connect. A user who wants such a limit can have it from the sandbox of Claude Code, which can be used together with llsh. A limit in llsh itself is considered later, if users ask for it.
 
 ### The program
 

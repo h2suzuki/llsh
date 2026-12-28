@@ -124,7 +124,7 @@ Remove hooks and instructions that you have made only because of the old sandbox
 
 llsh is made for agents that make mistakes. It makes an attack harder, but does not promise to stop one that is written for llsh. In particular:
 
-- **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed.
+- **The network is open.** What a command can read, it can send. This includes the code that the agent works on. The sandbox of Claude Code is stricter here: by default, it asks you before a command connects to a host that you have not allowed. If you want this limit, you can [use both together](docs/usage.md#27-keep-the-sandbox-of-claude-code-as-well).
 - **Logins are closed by name.** The rules list the usual places. A login at another place can be read until you add a line, and one below a directory that commands can write, such as `.env` in a repository, always.
 - **The tools of the agent itself.** llsh confines what the agent starts through its shell, not the tools with which it reads and edits files. They need [rules of their own](docs/usage.md#the-tools-of-the-agent-itself).
 - **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.

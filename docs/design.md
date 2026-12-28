@@ -251,9 +251,11 @@ This is the most complex part of llsh. It is there for one requirement, that a s
 
 ### 5.4 The network
 
-llsh does not limit the hosts to which a command connects. This is a choice of the design, and it is looser than the sandbox of Claude Code. That one, by default, asks the user before a command connects to a host that has not been allowed. With llsh, a command can send what it can read to any host.
+llsh does not limit the hosts to which a command connects ([P3](requirements.md#protection)). With llsh alone, a command can send what it can read to any host. This is looser than the sandbox of Claude Code, which by default asks the user before a command connects to a host that has not been allowed.
 
-The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out. Who needs the limit can keep the sandbox of Claude Code around llsh, [at a price](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
+A list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). Whoever accepts this for the limit can keep the sandbox of Claude Code around llsh: [Usage, section 2.7](usage.md#27-keep-the-sandbox-of-claude-code-as-well).
+
+If llsh gets a limit of its own later, these are the ways to it. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out.
 
 ## 6. Explaining refusals
 
@@ -346,7 +348,7 @@ The tools of the agent itself, with which it reads and edits files, are not comm
 
 ## 10. How the requirements are met
 
-**The design is not finished.** Two gaps are severe, and one severe gap is enough to say that the design has failed (R2). Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
+**The design is not finished.** One gap is severe (C6), and this is enough to say that the design has failed (R2). Nothing is implemented yet, so *met* means only that the design has an answer. *Open* means that the answer is not known.
 
 The weight is an estimate of the design. *Severe*: a cause A to E is still there in daily work, or a mistake does damage that the sandbox of today prevents. *Medium*: the requirement is not reached, but this needs a special case or an intention. *Light*: an inconvenience.
 
@@ -373,7 +375,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | E5 other agents keep their limits | met | | 4.4 |
 | P1 logins out of reach | partly | medium | 3.2, 7. Missing: logins that no rule names, those below a writable directory, and the one of `gh` (C2) |
 | P2 no new way to attack | open | medium | the broker, and the library in every program, have not been examined for this |
-| P3 limit for the network | **not met** | severe | 5.4. The sandbox of Claude Code has one, and can be kept as well |
+| P3 network without a limit, sandbox of Claude Code as an addition | met | | 5.4, and the [settings](usage.md#27-keep-the-sandbox-of-claude-code-as-well) |
 | L1 Ubuntu 24.04, 26.04, WSL 2 | open | medium | 3.1. Not known: whether WSL 2 and 26.04 have `unix_diag`, and a `ptrace_scope` of at most 1. If not, llsh does not start there. Whether Landlock works on the drives of Windows. Other processors than x86-64 are not considered |
 | L2 home directory | met | | 7 |
 | L3 small and fast | open | light | 1: one program and one library in C. The time for a command is not measured. Each change of permissions or times, and each signal, takes a way through the broker. This counts when an archive with many files is unpacked |
@@ -384,7 +386,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 
 ## 11. Conditions of the design
 
-These are not requirements. The design has set them itself, and they can change if a requirement asks for it. Other choices are explained where they matter: [the broker above bash](#34-processes), [which services are open](#52-which-services-are-open), [the open network](#54-the-network), [programs without a cage](#44-programs-without-a-cage), and [logins that are closed by name](#7-the-rule-file).
+These are not requirements. The design has set them itself, and they can change if a requirement asks for it. Other choices are explained where they matter: [the broker above bash](#34-processes), [which services are open](#52-which-services-are-open), [programs without a cage](#44-programs-without-a-cage), and [logins that are closed by name](#7-the-rule-file).
 
 | Condition | Reason |
 |---|---|

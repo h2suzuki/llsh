@@ -187,7 +187,7 @@ A command can connect to a unix socket if one of these is true:
 
 If nobody listens on the socket, `connect` fails with `ECONNREFUSED`, as in bash. A program can then see that a server has ended, and start a new one. In all other cases, it fails with `EACCES`. This includes a server that listens, but of which the kernel does not say who it is, such as one in another network namespace, unless a `can connect to` line names it. A program with a rule, and what it starts, are not commands in the sense of 2. They can connect to servers of commands and to those that they have started themselves.
 
-The network is that of the host. No host and no port is refused.
+The network is that of the host. llsh refuses no host and no port.
 
 ### 4.4 Processes
 
@@ -288,7 +288,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
 | **C. Rules** | arguments and rules with the expected decision. What a program with a rule and its children can reach. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
-| **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed |
+| **E. Rule file and agents** | each error of 3.3. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |
 
