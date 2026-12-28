@@ -96,11 +96,12 @@ Another way of writing the command changes step 1 only. This is why causes A and
 ### 2.3 A refusal: `echo 'alias ll="ls -l"' >> ~/.bashrc`
 
 1. bash opens `~/.bashrc` for writing. No rule allows this, and the kernel refuses.
-2. The library asks the kernel whether the user could have written the file without the cage. This is so, therefore the cage is the reason, and the library says so.
+2. The library asks the kernel whether the user could have written the file without the cage. This is so, therefore the cage is the reason, and the library tells the broker.
+3. bash ends, and llsh writes what the broker has collected.
 
 ```
-llsh: refused: write ~/.bashrc. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
 /bin/bash: line 1: /home/ann/.bashrc: Permission denied
+llsh: refused: write ~/.bashrc (bash). Commands can write in ~/src/app and /tmp. If this is needed, ask the user to do it.
 ```
 
 ## 3. The cage
@@ -261,16 +262,19 @@ A limit in llsh itself is a feature request without a date. [Issue 5](https://gi
 
 Landlock refuses with `EACCES`, like ordinary permissions. The reason has to be added in the program that was refused, because only there it is known what the program wanted.
 
-The library replaces the functions of the C library that open, create, rename and delete files, that change their permissions and times, and that connect or send a signal. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. It does the same for a look into another process and for a signal, which can also fail with `EPERM`. For a setuid program, it looks at the program file at the start. The library then speaks
+The library replaces the functions of the C library that open, create, rename and delete files, that change their permissions and times, and that connect or send a signal. If one fails with `EACCES`, it asks the kernel whether the ordinary permissions would have allowed it. If so, the cage was the reason. It does the same for a look into another process and for a signal, which can also fail with `EPERM`. For a setuid program, it looks at the program file at the start.
 
-- when the program ends with an error. If it succeeds without the file, nothing is said.
-- at once, if the program is a shell, because a shell reports an error and goes on. `/etc/shells` says which programs are shells.
+The library then tells the broker what was refused. The broker knows the rules, and so the reason: a line of the user, the permissions of the file, or another place than the one where llsh was started. A shell tells it at once, because a shell reports an error and goes on. Every other program tells it at its end, and only if it ends with an error. `/etc/shells` says which programs are shells.
+
+**The line is written by llsh, and below everything else.** Agents write `2>/dev/null` and `| tail -5` behind many commands. If the program wrote the line itself, it would be lost there, and the agent would take a closed file for a missing one. So the broker collects the lines, and llsh writes them to its own standard error when bash has ended. There they are also easy to find below a long output.
 
 The line says what was refused, and not that this was the reason for the error. The library cannot know that. For example, cargo goes on without its lock files in `~/.cargo`, and then reports an error in the code.
 
-Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, it writes the line itself.
+Some programs do not try, but ask first, as with `test -w`. The kernel answers `access` from the ordinary permissions, and does not think of Landlock. So the library answers in its place, as the broker would.
 
-A withheld environment variable is not an error that a program could report. It is simply not there. Therefore the variable `LLSH_WITHHELD` contains the names of those that were left out, so that `env` shows the reason.
+Programs without the C library do not load the library. The [specification](spec.md#54-programs-without-the-c-library) says what is different for them. For what the broker has decided, there is a line in any case.
+
+A withheld environment variable is not an error that a program could report. It is simply not there. If a program asks for one with `getenv`, the library knows it, and there is a line. Python and some others read all variables at once. For them, the variable `LLSH_WITHHELD` contains the names of those that were left out, so that `env` shows the reason.
 
 ## 7. The rules
 
@@ -394,7 +398,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | Requirement | State | Weight | Where, and what is missing |
 |---|---|---|---|
 | [Goal](requirements.md#2-the-goal): no damage by a mistake | met | | 3.2, 3.5. What a command can still do is in 8 |
-| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: `ss -p` with unusual options, `test -w`, a withheld variable, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
+| [Goal](requirements.md#2-the-goal): no third case | partly | medium | some commands neither do what they do in bash nor say why: a withheld variable in Python, a closed file in a program written in Go, and the other [differences](spec.md#7-differences-from-bash) without a line of llsh |
 | A1 only safe commands outside | met | | 3, 4, 7.3. For `gh`, see C2 |
 | A2 program and arguments | partly | medium | 4.1, 4.2. Missing: `gh` or `ssh` started by a program [without the C library](spec.md#54-programs-without-the-c-library), for example one written in Go |
 | B1 the host can be examined and changed | met | | 3.1, 3.2 |
@@ -406,7 +410,7 @@ The weight is an estimate of the design. *Severe*: a cause A to E is still there
 | C4 services | partly | medium | 5. Missing: a service that is open for everybody still sees the user, and not somebody with fewer rights. Datagrams. Both in 8 |
 | C5 Docker | partly | light | 5.2. The ordinary Docker is closed. In rootless Docker, `--privileged` is not refused, but gives a container no right on the host that the user does not have |
 | C6 few rules, no special treatment | partly | medium | 7. The user needs no rule. Missing: llsh itself still names things in its default rules: five download directories, the usual logins, `ssh`, `lsof` and two similar programs, and the subcommands of `gh`. It also knows how git connects worktrees. A new subcommand of `gh` has to be added there before it can use the login |
-| D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason. In a long output, it can stand far from the end |
+| D1 explanations | partly | medium | 6. Missing: files in programs without the C library, and refusals that are not `EACCES`. The line also appears if the program has failed for another reason |
 | E1 one file | met | | 7. All rules of the user are in one file. The defaults are in another one, which the user does not edit. `llsh --rules` shows both |
 | E2 every agent, no MCP | open | medium | 7.5. Not tried with any agent, and for Codex and `agy` it is not certain that the setting has this effect. An agent that starts `sh` or zsh and has no setting for the shell cannot be connected |
 | E3 instead of the built-in sandbox | met | | 7.5 |

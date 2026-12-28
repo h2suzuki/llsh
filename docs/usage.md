@@ -152,7 +152,7 @@ The agent writes its commands as it likes: `gh pr checks | grep fail`, or `url=$
 ```
 $ cat ~/.config/gh/hosts.yml
 cat: /home/ann/.config/gh/hosts.yml: Permission denied
-llsh: refused: read ~/.config/gh/hosts.yml. It is closed to commands, or was replaced after this shell was started. If it is needed, ask the user to add "allow read ~/.config/gh/hosts.yml" to ~/.config/llsh.conf, and not to change its permissions.
+llsh: refused: read ~/.config/gh/hosts.yml (cat). A default rule closes it, because logins can be there. If this is needed, ask the user to do it.
 ```
 
 **Signing with GnuPG** needs its key service:
@@ -296,12 +296,12 @@ The script and what it starts can then read this login. With `allow everything` 
 A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
-- **It is needed.** Add a line to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
+- **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
 - **You do it yourself**, in your own terminal.
 
 If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.
 
-If a command fails without a line of llsh, the cage is usually not the reason. In a long output, look for the line above the end. To be sure,
+If a command fails without a line of llsh below its output, the cage is usually not the reason. To be sure,
 
 - run the command in your own terminal, once in bash and once in `llsh`
 - `llsh --explain gh pr list` says what happens to a program with a rule

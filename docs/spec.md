@@ -197,7 +197,7 @@ Where a command cannot write, a refused operation fails with one of these errors
 | make a hard link to it in a writable directory | `EXDEV` | `EXDEV` |
 | change permissions, owner, times or extended attributes | `EACCES` | `EACCES` |
 | list the directory, `stat` | is allowed | is allowed |
-| `access` for writing, as in `test -w` | says yes | says yes |
+| `access`, as in `test -r` or `test -w` | says no | says no for writing |
 | mount a file system | `EPERM` | `EPERM` |
 
 `EROFS`, "Read-only file system", never comes from llsh, because it mounts nothing. It shows that the file system itself is read-only, or that a sandbox based on mounts is active.
@@ -261,43 +261,49 @@ It has all open descriptors, the working directory, the umask, the limits, the p
 
 ### 5.4 Programs without the C library
 
-The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it or do not use its functions. They are confined like all others, with two differences:
+The library of llsh works in every program that is linked dynamically with the C library, such as shells, coreutils, git, make, Python and Node. Programs written in Go, and those that are linked statically, do not load it or do not use its functions. They are confined like all others, with these differences:
 
 - If such a program itself starts a program with a rule, the rule does not apply. `gh` then runs as an ordinary command, and says that it cannot read its configuration. `ssh`, started by `git-lfs` for example, does not find its keys.
-- They give no message if a file is refused for reading or writing. They name the path in their own message, which can be compared with `llsh --rules`.
+- They give no message if a file is refused for reading or writing. They name the path in their own message, which can be compared with `llsh --rules`. `access` says yes to them, although the attempt is refused.
 
 For 32-bit programs, the loader prints that the library cannot be loaded, and goes on.
 
 ## 6. Messages
 
-All messages begin with `llsh: ` and go to standard error. Exit status, output and `errno` of a program are not changed.
+All messages begin with `llsh: `. They go to the standard error of llsh, and not of the program. So a command does not lose them with `2>/dev/null` or in a pipe, and does not find them in the output that it reads from a program. Exit status, output and `errno` of a program are not changed.
+
+In an interactive shell, a message appears when the program has ended. Otherwise all messages appear when bash has ended, below the output of the command. A program in the background that ends later writes its messages to its own standard error.
+
+A message says what was refused, to which program, why, and what can be done:
 
 | When | Message |
 |---|---|
-| a file is refused for writing, creating, deleting or renaming | `llsh: refused: write PATH. No rule allows it. If it is needed, ask the user to add a line to RULES.` |
-| the same, and a `deny write` line of the user is the reason | `llsh: refused: write PATH. A line in RULES denies it.` |
-| a file is refused for reading | `llsh: refused: read PATH. It is closed to commands, or was replaced after this shell was started. If it is needed, ask the user to add "allow read PATH" to RULES, and not to change its permissions.` If PATH lies below an `allow write` line, the message names the directory of this line instead: a line for a path below it would have no effect |
-| the same, and a `deny read` line of the user is the reason | `llsh: refused: read PATH. A line in RULES denies it.` |
-| a change of permissions, owner, times or extended attributes is refused | `llsh: refused: change permissions or times of PATH. No rule allows writing there. If it is needed, ask the user to add a line to RULES.` |
+| a file is refused for writing, creating, deleting or renaming, or a change of its permissions, owner, times or extended attributes is refused | `llsh: refused: write PATH (PROGRAM). Commands can write in PLACES. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` |
+| the same, and nothing is opened where llsh was started | `llsh: refused: write PATH (PROGRAM). Commands can write only in PLACES. START is not opened, because REASON. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` REASON is as in [section 2](#2-command-line) |
+| the same, and DIRECTORY cannot be opened by a line | the last sentence is `If this is needed, ask the user to do it.` |
+| the same, and a `deny write` line of the user is the reason | `llsh: refused: write PATH (PROGRAM). RULES:LINE denies it.` |
+| a file is refused for reading, because its permissions close it to other users | `llsh: refused: read PATH (PROGRAM). It is private, as its permissions say. If this is needed, ask the user to add "allow read PATH" to RULES, and not to change the permissions.` If PATH lies below an `allow write` line, the message names the directory of this line, because a line for a path below it would have no effect |
+| the same, and a default rule is the reason | `llsh: refused: read PATH (PROGRAM). A default rule closes it, because logins can be there. If this is needed, ask the user to do it.` |
+| the same, and a `deny read` line of the user is the reason | `llsh: refused: read PATH (PROGRAM). RULES:LINE denies it.` |
+| a file is refused for reading, because it was replaced or created after llsh was started, see [section 4.1](#41-files) | `llsh: refused: read PATH (PROGRAM). It is newer than this shell. The next one can read it.` |
 | a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started through llsh. If it has to be stopped, ask the user to do it.` |
-| a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
-| another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
-| another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. If it is needed, ask the user to add a line "allow outside PROGRAM" to RULES.` |
+| a service of the user is refused | `llsh: refused: connect to PATH (PROGRAM). This service belongs to the user. If this is needed, ask the user to add "allow connect PATH" to RULES.` |
+| another service is refused, for example one that runs as root | `llsh: refused: connect to PATH (PROGRAM). This service is not open to commands. Ask the user to do it.` |
+| another process is refused | `llsh: refused: look into process NUMBER (PROGRAM). It was not started by this shell. "lsof -p NUMBER" shows its files and its directory.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
-| a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If it is needed, ask the user to change this rule.` |
-| a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get NAME. No rule passes it on. If it is needed, ask the user to add it to RULES.` |
+| a withheld variable is asked for with `getenv` | `llsh: withheld: $NAME (PROGRAM). The name looks like a login. If this is needed, ask the user to add "allow env $NAME" to RULES.` |
+| a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If this is needed, ask the user to change this rule.` |
+| a program with a rule fails, and a variable that the command has set was left out. `PATH`, `PWD`, `OLDPWD`, `SHLVL` and `_` do not count | `llsh: PROGRAM did not get $NAME. No rule passes it on. If this is needed, ask the user to add it to RULES.` |
 
-`RULES` is the rule file. Paths below the home directory begin with `~/`.
+`RULES` is the rule file. Paths below the home directory begin with `~/`. PLACES are the directories of [section 3.4](#34-what-applies-without-a-line-of-the-user) and those that the rule file and `--add-dir` open. DIRECTORY is the git repository in which PATH lies, or, if there is none, the directory above PATH.
 
-For files, services, signals and processes, the message appears
+For files, services, signals, processes and variables, there is a message
 
 - only if the ordinary permissions of the user would have allowed the access
-- when the program that was refused ends with a status other than 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else
-- once for each program and kind, with up to three paths, separated by commas
+- if the program that was refused has ended with a status other than 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else. The status does not count for a shell, that is, for a program that `/etc/shells` names, because a shell reports an error and goes on
+- once for each program and kind, with up to three paths, separated by commas. After ten messages, a last one says how many are left out
 
-A shell is a program that `/etc/shells` names. It gives the message at once, and once for each path, because it reports an error and goes on.
-
-Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions or times. The broker writes them at once to the standard error of the program.
+Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions or times.
 
 For a file or a service, there is no message if the kernel answers with another error than `EACCES`. These cases are in the [next section](#7-differences-from-bash).
 
@@ -323,7 +329,8 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | Windows programs in WSL | refused by the default rule `deny connect /run/WSL` |
 | a hard link from a writable directory to a file outside | `Invalid cross-device link` |
 | a program that uses the seccomp notification itself | `Device or resource busy` |
-| `test -w FILE` | says yes for a file that cannot be written. The attempt is refused |
+| `env`, and a program that looks for a login in a variable | a variable with a name such as `*_TOKEN` is missing, see [section 4.2](#42-environment). A program that asks with `getenv` gives a message. Others, such as Python, do not |
+| the history of an interactive bash | is empty, and is not saved |
 
 ## 8. Tests
 
@@ -334,7 +341,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **A. Spelling** | one program with the same arguments, started in every form that bash has, and from scripts, `make`, `env -i`, `xargs`, `find`, Python and Node. The decision, the output and the status are the same |
 | **B. Same as bash** | commands run in bash and in llsh in identical directories. Output, status, files, owners and permissions are the same. Among them: git with worktrees and over ssh, signing, package managers with a local registry, compilers with sanitizers, a browser, `lsof`, a server in one command and its client in the next, signals, pipes and processes in the background |
 | **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for the home directory, and from a command. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
-| **D. Messages** | a refusal of each kind in section 6 gives its message, once. A program that succeeds, or that bash would refuse as well, gives none |
+| **D. Messages** | a refusal of each kind in section 6 gives its message, once, also with `2>/dev/null` and in a pipe. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
 | **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |
