@@ -198,7 +198,7 @@ An agent starts llsh anew for each command. If the agent itself changes its dire
 | `/dev`, `/proc` | read and write as the user can |
 | everywhere else | read and execute as the user can |
 
-The ordinary permissions stay in force. Permissions, owner, times and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in an `allow write` line, and in `/dev` and `/proc`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `utime`, `setxattr`, `removexattr`, and all their variants.
+The ordinary permissions stay in force. Permissions, owner and extended attributes of a file can be changed where a command can write: below a writable directory and for this directory itself, for a file in an `allow write` line, and in `/dev` and `/proc`. Files without a name, such as pipes, are not limited. These calls are meant: `chmod`, `chown`, `setxattr`, `removexattr`, and all their variants. The times of a file can be changed as in bash.
 
 Where a command cannot write, a refused operation fails with one of these errors:
 
@@ -209,7 +209,7 @@ Where a command cannot write, a refused operation fails with one of these errors
 | delete, rename, move to a writable directory, replace by another file | `EACCES` | `EACCES` |
 | create a file, a directory or a link beside it | `EACCES` | `EACCES` |
 | make a hard link to it in a writable directory | `EXDEV` | `EXDEV` |
-| change permissions, owner, times or extended attributes | `EACCES` | `EACCES` |
+| change permissions, owner or extended attributes | `EACCES` | `EACCES` |
 | list the directory, `stat` | is allowed | is allowed |
 | `access`, as in `test -r` or `test -w` | says no | says no for writing |
 | mount a file system | `EPERM` | `EPERM` |
@@ -254,7 +254,7 @@ The network is that of the host. llsh refuses no host and no port.
 - A command can look into the memory and the open files only of commands of the same call, and not of a program with a rule.
 - If the agent kills llsh, bash gets `SIGTERM`. If the agent kills the process group, the broker survives, and processes that have left the group go on. If the user kills the broker, commands that still run cannot connect, change permissions or send signals any more.
 - No command gets more rights than the user, not even through a setuid program.
-- Some system calls behave differently. These fail with `ENOSYS`: `io_uring_setup`; `connect` and the calls for permissions, owner, times and extended attributes of the 32-bit interface; all calls of the x32 interface; and every call with a number above the last one that llsh knows. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
+- Some system calls behave differently. These fail with `ENOSYS`: `io_uring_setup`; `connect` and the calls for permissions, owner and extended attributes of the 32-bit interface; all calls of the x32 interface; and every call with a number above the last one that llsh knows. `ioctl` with `TIOCSTI` or `TIOCLINUX` fails with `EPERM`. `prctl(PR_SET_DUMPABLE, 0)` reports success and does nothing.
 
 ## 5. Programs with a rule
 
@@ -292,7 +292,7 @@ A message says what was refused, to which program, why, and what can be done:
 
 | When | Message |
 |---|---|
-| a file is refused for writing, creating, deleting or renaming, or a change of its permissions, owner, times or extended attributes is refused | `llsh: refused: write PATH (PROGRAM). Commands can write in PLACES. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` |
+| a file is refused for writing, creating, deleting or renaming, or a change of its permissions, owner or extended attributes is refused | `llsh: refused: write PATH (PROGRAM). Commands can write in PLACES. If this is needed, ask the user to add "allow write DIRECTORY/" to RULES.` |
 | the same, and PATH lies in a directory that is not opened because of something protected | `llsh: refused: write PATH (PROGRAM). ~/notes is not opened, because ~/.config/llsh.conf:4 closes ~/notes/private in it. Commands can write in PLACES.` |
 | the same, and DIRECTORY cannot be opened by a line, because something protected lies in it | the last sentence is `If this is needed, ask the user to do it.` |
 | the same, and a `deny write` line of the user is the reason | `llsh: refused: write PATH (PROGRAM). RULES:LINE denies it.` |
@@ -320,7 +320,7 @@ For files, services, signals, processes and variables, there is a message
 - unless the program that was refused has ended with status 0. It is not known whether the refusal was the reason: a program can go on without a file, and fail because of something else. The status does not count for a shell, that is, for a program that `/etc/shells` names, because a shell reports an error and goes on. In an interactive shell, it does not count for a refused write either: an editor reports the error, and ends with 0 later
 - once for each program and kind, with up to three paths, separated by commas. After ten messages in one call, a last one says how many are left out
 
-Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions or times.
+Of these kinds, [programs without the C library](#54-programs-without-the-c-library) get only the messages for what the broker decides: services, signals, and changes of permissions.
 
 For a file or a service, there is no message if the kernel answers with another error than `EACCES`. These cases are in the [next section](#7-differences-from-bash).
 
@@ -331,7 +331,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | Command | What happens |
 |---|---|
 | `sudo`, `su`, `crontab`, and other setuid or setgid programs | no additional rights |
-| `chmod`, `chown`, `touch` and `setfattr` for a file that commands cannot write | refused |
+| `chmod`, `chown`, `setfacl` and `setfattr` for a file that commands cannot write | refused |
 | `kill`, `pkill` for a process that was not started through llsh | refused |
 | `fuser -k` for a server of an earlier command | does not find it, and a line says that no rule matches. `lsof -t` and `kill` stop it |
 | a program that needs a system call newer than llsh | `Function not implemented` |
@@ -361,7 +361,7 @@ These commands work in bash and not in llsh, because of the protection or becaus
 | **C. Rules** | arguments and rules with the expected decision. The rule file against the defaults, and paths that contradict each other. The place where llsh is started: at the top of a repository and below, in a worktree beside it, in a submodule, in a directory without a repository, in one that contains something protected, in the home directory, in a repository that is the home directory, by a program that stands somewhere else, with a command that changes its directory, and with a false link in `.git`. `--add-dir`, alone, repeated, for a worktree, for the home directory, and from a command. Each kind of line that opens a directory, with something protected in it. Reading and writing apart: each of the four combinations, for a file and a directory, open and closed. Each default rule for a program with the tools that it is for. Rules for a name and for a path, with and without indented lines, and each row of the table for `gh` in 3.1. What a program with a rule and its children can reach, also if one of them has a rule of its own. Which variables arrive. Connections to servers of the user, of the system, of an earlier command, and of a program with a rule, by path and by abstract name, also if the address is changed during the call, and to a socket file whose server has ended |
 | **D. Messages** | a refusal of each kind in section 6 gives its message, once, also with `2>/dev/null` and in a pipe. A program that succeeds, or that bash would refuse as well, gives none |
 | **E. Files with rules, and agents** | each error of 3.3. An empty rule file, and none. A change applies to the next command. Each agent in [usage.md](usage.md#1-connect-your-agent) runs a command with a local substitute for its model, once with llsh, once after llsh has been removed, and once without the file `bash-env`. In the last two cases, nothing of the command is executed. For Codex, also the hook: `apply_patch` as a tool is refused, and as a command it changes only what a command can change. Claude Code also with its sandbox around llsh, as in [usage.md](usage.md#27-keep-the-sandbox-of-claude-code-as-well): a command writes only where both allow it, and connects only to the allowed hosts |
-| **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner, times and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
+| **P. Protection** | what the design [does not list](design.md#8-what-llsh-does-not-stop) as open is closed: every combination of place, operation and program: reading, listing, creating, writing, renaming, linking, deleting, and changing permissions, owner and attributes, in each kind of place, also through links, second mounts and `/proc/NUMBER/root`. Signals with every call that sends one, to a process, a group and all processes: to a command of the same and of an earlier call, to the agent, to llsh and to a program of the user |
 | **Speed** | `llsh -c true` takes at most 10 ms longer than `bash -c true` |
 
 When llsh is complete, the measurement that the [goal](requirements.md#2-the-goal) names is made on WSL 2, where the failures were recorded.
