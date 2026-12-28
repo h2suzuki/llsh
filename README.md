@@ -1,120 +1,135 @@
 # llsh
 
-llsh is bash for coding agents. It runs every command in a [Landlock](https://docs.kernel.org/userspace-api/landlock.html) sandbox, lets the programs that you name run outside, and says so when the sandbox is the reason for an error:
+**A shell for coding agents that keeps them in a sandbox without tripping them up.**
+
+Claude Code, Codex and other agents run commands on your machine. A sandbox protects you from their mistakes. But then the agent struggles with the sandbox: commands fail for reasons that it cannot see, it tries again and again, and in the end it asks you. llsh is a bash with a sandbox of its own. In it, a command either works as in bash, or says that your rules forbid it.
+
+> **Status:** llsh is not implemented yet. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md), from which it will be written. The commands below show how it will be used.
+
+## The problem, and what llsh does about it
+
+| Today | With llsh |
+|---|---|
+| `git worktree prune` works, but `git -C repo worktree prune` fails. Whether a command runs in the sandbox depends on how it is written | **One sandbox.** Every command runs in it, however it is written |
+| Files of root belong to `nobody`, `/tmp` cannot be written, the server on `localhost` cannot be reached. The agent takes this for the state of your machine | **Your machine, minus some rights.** Files, processes and the network are the real ones. Only certain rights are missing |
+| `gh` needs your login, so it has to run without the sandbox. The list of such programs grows and grows | **What a program needs, by name.** A rule gives `gh` your login, and no other command can read it |
+| `Permission denied`. Is it the sandbox, a wrong path, a broken installation? The agent guesses | **A refusal says so,** in one line, with the reason |
+| Settings, hooks and instructions for the agent, which go out of date with its next version | **One file with your rules,** for every agent. The agent needs no instructions |
+
+This is what a refusal looks like, here with rules that do not mention `~/.npm`. Without the last line, an agent believes npm, and starts to repair a directory that is not broken:
 
 ```console
 $ npm install
-npm error code EACCES
-npm error path /home/ann/.npm
 npm error Your cache folder contains root-owned files, due to a bug in
 npm error previous versions of npm which has since been addressed.
 npm error To permanently fix this problem, please run:
 npm error   sudo chown -R 1000:1000 "/home/ann/.npm"
-llsh: refused: write /home/ann/.npm. Commands can write only below /home/ann/src /tmp /var/tmp /home/ann/.cache; ask the user if something else has to change.
+llsh: refused: write ~/.npm/_cacache. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
 ```
-
-Without the last line, an agent believes npm and starts to repair a directory that is not broken.
-
-> **Status:** llsh is not implemented yet, and its design is not finished: it does not meet all [requirements](docs/requirements.md). [What is missing](docs/design.md#what-is-missing) lists the points. The design has to be revised before it is implemented.
-
-## Why
-
-A coding agent that works in a sandbox spends much of its effort on the sandbox. Two things cause this.
-
-- **The same command sometimes works and sometimes fails.** The sandbox of Claude Code, for example, has a list of commands that run outside, and compares it with the text of the command. `gh pr list` matches, while `gh pr list | head`, `FOO=1 gh pr list` and `echo "$(gh pr list)"` do not.
-- **A refusal looks like an ordinary error.** `Permission denied` does not say who denied it. The agent looks for the reason in the wrong place, tries again, and in the end asks the user to do it.
-
-llsh decides at the moment when a program is started. By then bash has resolved pipes, subshells, `$(...)`, variables and quotes, and what is left is the program with its list of arguments. All the commands above start `gh` with the arguments `pr` and `list`, so all of them have the same result. So has a script, a Makefile or a Python program that starts it. [Exceptions](docs/design.md#what-is-missing) are programs that llsh cannot reach with its library.
-
-## What a command can do
-
-This is what the present design aims at.
-
-| | |
-|---|---|
-| Work in the user's repositories: edit, build, test, commit, use worktrees | yes |
-| Push and open pull requests | yes. `gh` and `ssh` run outside, where they find the user's login |
-| Install packages for a project | yes, if the download directory of the package manager is in the configuration |
-| Start servers that the user's browser can reach, and leave them running | yes |
-| Run a browser for tests | yes, unless it is installed as a snap |
-| Use Docker, or another service of the user | if the configuration says so |
-| Start another agent | if the configuration says so |
-| Read files with private keys, tokens and browser profiles | no. See [Limits](#limits) for what a detour can reach |
-| Write anywhere else | no |
-| Use `sudo` | no. No line in the configuration can allow it |
-
-[docs/agents.md](docs/agents.md) goes through these cases and shows how to connect Claude Code, Gemini CLI, opencode, Codex CLI and other agents.
 
 ## How it works
 
-`llsh` takes the same arguments as bash. It starts bash in the sandbox, and a second process, the *broker*, that stays outside:
+Your agent starts `llsh` instead of `bash`. llsh starts bash in the sandbox, and next to it a *broker*, which is not in the sandbox.
 
 ```
-gh pr list | head -3
-
-agent ─► llsh ─► bash ──┬─► gh pr list ──► broker: rule "outside gh"
-        (broker)        │                    └─► gh pr list   outside: can read ~/.config/gh
-                        │                          │ writes into the same pipe
-                        └─► head -3   inside  ◄────┘
+  your agent
+      |
+      |  llsh -c "gh pr list | head -3"
+      v
+  +-- sandbox ----------------------+        +-- broker -------------------+
+  |                                 |        |                             |
+  |  bash                           |        |  Do the rules allow         |
+  |   |                             |        |  "gh" with "pr list"?       |
+  |   +-- gh pr list ---------------|------->|                             |
+  |   |                             |        |  Yes: start gh. It can      |
+  |   |          +------------------|<-------|  read your GitHub login.    |
+  |   |          v                  | output |                             |
+  |   +-- head -3                   |        +-----------------------------+
+  |                                 |
+  |  cannot read your logins        |
+  |  can write only where you say   |
+  +---------------------------------+
 ```
 
-The sandbox applies to bash and to everything that bash starts. The kernel enforces it, and no command can leave it. `gh` is outside, because the broker starts it and not bash. The broker also connects commands to the services that they may use. It ends when the last program of the command has ended. There is no daemon, no container and no program with special rights.
+The sandbox is [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a part of the Linux kernel. There is no container, no daemon, and nothing runs as root. The [design](docs/design.md) explains it step by step.
 
-`gh` in turn runs `git`, which runs programs that the repository names. Therefore the broker gives `gh` a sandbox of its own: with the same rules, and with what you have listed below `outside gh`.
+## What a command can and cannot do
 
-[docs/design.md](docs/design.md) explains this step by step.
+| | |
+|---|---|
+| edit, build, test and commit in your repositories | yes |
+| push, and open pull requests | yes, through `ssh-agent` or `gh`, without reading your keys |
+| install packages for a project | yes |
+| start a server that you can open in your browser | yes |
+| use Docker, tmux or other services of yours | only if you allow it |
+| read private keys, logins and browser profiles | no |
+| write anywhere else | no |
+| `sudo` | no. The agent asks you to run the command |
 
-## Requirements
+These are the rules that come with llsh. You change them in one file, [`~/.config/llsh.conf`](llsh.conf).
 
-- Linux 6.2 or later with Landlock, on x86-64 or arm64. The targets are Ubuntu 24.04 and 26.04, also on WSL 2.
-- bash, and a C compiler for building
+## Install
 
-## Installation
+You need Linux 6.2 or later, for example Ubuntu 24.04 or 26.04, also in WSL 2, and a C compiler (`sudo apt install build-essential`).
 
 ```sh
+git clone https://github.com/h2suzuki/llsh
+cd llsh
 make
-sudo make install
+make install
 ```
 
-The configuration is one file, `/etc/llsh.conf`. It belongs to root, so that an agent cannot change it. Say there where your repositories are, and which programs run outside:
+This puts llsh into `~/.local` and its rules into `~/.config/llsh.conf`. It does not need root. Open this file and change the first rule, `write ~/src`, to the directory that contains your repositories. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at the login.
 
+To install it for all users of a machine, use `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rules are in `/etc/llsh.conf`.
+
+## Try it, without an agent
+
+Start `llsh` in your terminal. You are now in a bash with the same rules as your agent:
+
+```console
+$ llsh
+$ touch ~/llsh-test
+touch: cannot touch '/home/ann/llsh-test': Permission denied
+llsh: refused: write ~/llsh-test. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.
+$ gh pr list | head -3        # works as always
+$ exit
 ```
-write ~/src                # commands can write below this directory
-write /tmp
-hide  ~/.config/gh         # commands cannot read this
 
-outside gh                 # gh runs outside
-    show ~/.config/gh      # and can read this
-refuse gh ... auth ... token
+## Connect your agent
+
+For Claude Code, write this into `~/.claude/settings.json`, with your own home directory:
+
+```json
+{
+  "env": { "CLAUDE_CODE_SHELL": "/home/ann/.local/lib/llsh/bin/bash" },
+  "sandbox": { "enabled": false }
+}
 ```
 
-`llsh --rules` shows what is in force. `llsh --explain gh pr list` says what would happen to a command. A change applies from the next command on.
+Then ask it to run `touch ~/llsh-test`. It has to report the same refusal as above.
 
-Now tell your agent to use `/usr/local/lib/llsh/bin/bash` as its shell, and switch off its own sandbox for commands. [docs/agents.md](docs/agents.md#connecting-an-agent) has the settings for Claude Code, Gemini CLI, opencode and Codex CLI, and says what to do for others.
+[docs/usage.md](docs/usage.md) has the settings for Codex, Antigravity (`agy`) and other agents. It also shows what to set up for typical work: pull requests, Docker, or an agent that calls another one.
 
-Then ask the agent to run `touch ~/llsh-test`. If the answer does not contain a line that begins with `llsh: refused`, the agent uses another shell and its commands are not confined.
+## What llsh does not protect against
 
-## Limits
+llsh is made for agents that make mistakes. It makes an attack harder, but does not promise to stop one that is written for llsh. In particular:
 
-- **A detour can reach what you show to a program that starts others.** `gh pr create` runs `git`, and `git` runs programs that the repository names. Such a program can read the login of `gh`, but nothing else that is hidden.
-- **A service that you allow acts with its own rights.** Who can talk to Docker can mount every file of the user.
-- **Files that commands can write can be programs.** A Makefile, a git hook, the settings of an agent or a tool in a download directory runs without llsh when somebody uses it there.
-- **The network is open.** What a command can read, it can send.
+- **The network is open.** What a command can read, it can send. This includes the code that the agent works on.
+- **What a command writes, others may run.** You run a Makefile, and the agent itself reads the settings in the repository.
+- **What you allow, you allow.** A command that can use Docker can reach all of your files. And a command can get your GitHub login from `gh` on purpose; it only does not come across it by accident.
 
-[docs/design.md](docs/design.md#what-the-sandbox-does-not-stop) has the complete list and the reasons.
+The [design](docs/design.md#8-what-llsh-does-not-stop) has the full list with the reasons.
 
-## Documentation
+## Documents
 
-- [docs/requirements.md](docs/requirements.md): what llsh has to achieve, with the [problem analysis](docs/background/problem-analysis.md) behind it
-- [docs/agents.md](docs/agents.md): use cases, and how to connect an agent
-- [docs/design.md](docs/design.md): the design, what it does not stop, and how it differs from bash
-- [docs/spec.md](docs/spec.md): the exact behaviour
-- [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
+| Document | Read it if you want to know |
+|---|---|
+| [docs/usage.md](docs/usage.md) | how to connect your agent, and what to set up for your work |
+| [docs/requirements.md](docs/requirements.md) | why llsh exists, and what it has to achieve |
+| [docs/design.md](docs/design.md) | how it is built, and why in this way |
+| [docs/spec.md](docs/spec.md) | what exactly it does: options, rules, messages |
 
-## Related programs
+If you find a way out of the sandbox that the design does not list, please report it privately: *Security*, then *Report a vulnerability*. Everything else can be an issue.
 
-[landrun](https://github.com/Zouuup/landrun) and `setpriv --landlock-access` (util-linux) run one program with the Landlock rules that are given on the command line. [bubblewrap](https://github.com/containers/bubblewrap) builds sandboxes from namespaces. llsh is a shell: it takes its rules from a file, hides single files below directories that are otherwise readable, runs named programs outside, and explains refusals.
-
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE)
