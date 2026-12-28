@@ -230,7 +230,7 @@ The kernel has no such identity for a part of a user ([Alternatives](#9-alternat
 - The name service, the log and the system bus run as another user and are there for everybody. They are open, and `systemctl status` works.
 - A socket in the abstract namespace has no permissions. It is open if its server runs as another user.
 - A server that a command has started is open, although other users could not connect. Test databases, build daemons, and a tmux of the agent work without a rule, also from one command to the next.
-- An `allow connect` line opens a service of the user. It works only if the path does not lead through a directory that commands can write. A command could otherwise put another socket in its place.
+- An `allow connect` line opens a service of the user. This is safe also in `/tmp`, where tmux and `ssh-agent` keep their sockets by default. A command can write there, and could move or link the socket of another service to the place that the line names. But the kernel tells the broker under which path the server has opened its socket. If this is another one, the line does not count.
 
 This needs no list of services, and a new one falls into the right group by itself. The [specification](spec.md#43-services-and-network) has the exact conditions.
 
@@ -242,7 +242,7 @@ The kernel stops `connect` and tells the broker. The broker
 
 1. takes a copy of the address and of the socket from the calling process,
 2. opens the socket file, so that it cannot be exchanged any more,
-3. asks the kernel which socket listens there and to which user it belongs (`unix_diag`), and looks whether a [command](#34-processes) of the same user holds it,
+3. asks the kernel which socket listens there, to which user it belongs, and with which path it was opened (`unix_diag`), and looks whether a [command](#34-processes) of the same user holds it,
 4. makes the connection itself, or answers `EACCES`. If nobody listens there, it answers `ECONNREFUSED`: tmux, for example, leaves its socket behind, and starts a new server only after this answer.
 
 It makes the connection itself, with its own copy, because the program could otherwise change the address after the decision. Every request has a thread of its own, so that a slow connection does not hold up the others. The server sees a process named `llsh-broker` at the other end, by which it can tell a command of an agent from its user.

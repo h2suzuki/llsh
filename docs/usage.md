@@ -141,7 +141,7 @@ The download directories of pip, uv, npm, cargo and Go are open. If another tool
 
 *The agent has finished and shall push its branch and open a pull request.*
 
-**With ssh.** `git push`, `ssh`, `scp` and `rsync` work with your keys, and other commands cannot read them. If your key has a passphrase, put it into an `ssh-agent` with `ssh-add` before you start the coding agent. The socket of the `ssh-agent` must not be in `/tmp`, where a command could exchange it. If `echo $SSH_AUTH_SOCK` prints such a path, start the `ssh-agent` at another place, for example with `ssh-agent -a ~/.ssh/agent.sock`.
+**With ssh.** `git push`, `ssh`, `scp` and `rsync` work with your keys, and other commands cannot read them. If your key has a passphrase, put it into an `ssh-agent` with `ssh-add` before you start the coding agent.
 
 If the agent shall not log in anywhere with your keys, write `deny outside ssh`.
 
@@ -208,9 +208,15 @@ The first rule is wide. Docker can mount every directory, so a command that uses
 
 This is for rootless Docker, where a container has at most your own rights, also with `--privileged`. The service of the ordinary Docker runs as root. Do not write a line for its socket: it would open all files of the machine.
 
-tmux keeps its socket in `/tmp`, where commands could exchange it, so an `allow connect` line for it has no effect. Start tmux with `TMUX_TMPDIR` set to another directory first.
-
 The second rule is narrow. It allows two actions for one service, and nothing after it.
+
+A tmux that the agent starts works without a rule. For **your own tmux**, one line is enough, with your number from `id -u` in place of 1000:
+
+```
+allow connect /tmp/tmux-1000/
+```
+
+It opens as much as Docker does: what a command starts there runs outside the cage.
 
 If a test framework talks to Docker itself, without the program `docker`, write the `allow connect` line without indentation. It is then for all commands.
 
@@ -246,14 +252,10 @@ For places that belong to you and that the agent shall change regularly, add an 
 
 By default, the two do not work together. The last step of the sandbox closes unix sockets, and has to mount something for this. In a cage, the kernel refuses every mount, and [no rule can allow it](design.md#44-programs-without-a-cage). But this step can be left out, because llsh decides about unix sockets itself. The sandbox then needs only one thing from llsh: its way to the network is a socket of Claude Code, to which commands have to connect.
 
-First create a directory for this socket, with `mkdir -p ~/.local/state/claude-relay`. It must not lie in `/tmp`, where a command could exchange the socket. In `~/.claude/settings.json`, add to `env`, and replace the line `sandbox`:
+In `~/.claude/settings.json`, replace the line `sandbox`:
 
 ```json
 {
-  "env": {
-    "TMPDIR": "/home/ann/.local/state/claude-relay",
-    "CLAUDE_CODE_TMPDIR": "/tmp"
-  },
   "sandbox": {
     "enabled": true,
     "network": {
@@ -268,7 +270,7 @@ First create a directory for this socket, with `mkdir -p ~/.local/state/claude-r
 In `~/.config/llsh.conf`:
 
 ```
-allow connect ~/.local/state/claude-relay/claude-http-*.sock
+allow connect /tmp/claude-http-*.sock
 ```
 
 Like the settings in section 1, these have not been tried with llsh itself yet. A command can then do what both allow, and no more. This has a price:

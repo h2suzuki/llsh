@@ -107,7 +107,7 @@ Indented lines belong to the `allow outside` line above them. If several of thes
 | `allow env $NAME...` | it gets these variables: with the value that the command has set, or else with that of the agent, even if they are withheld from commands. The names can be patterns. `$*` also covers variables such as `LD_PRELOAD`, with which a command puts its own code into the program |
 | `allow everything` | it runs without a cage, and gets the environment of the agent with the withheld variables. `allow env` lines add what the command has set |
 
-A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name, such as `gh`, or a path that begins with `/` or `~/`, such as `~/bin/deploy`.
+A path begins with `/` or `~/`. It leads to the end of the line or to a comment. If it goes through symbolic links, the rule is for the real path. For a socket, see [section 4.3](#43-services-and-network). `$NAME` at the beginning of a socket stands for the content of this variable of the agent; if it is not set, the line has no effect. `@NAME` is a socket in the abstract namespace. A program is a name, such as `gh`, or a path that begins with `/` or `~/`, such as `~/bin/deploy`.
 
 A path that commands cannot read is called *closed*, and a variable that they do not get *withheld*.
 
@@ -123,7 +123,7 @@ For a program, the rule file replaces the defaults: if it contains an `allow out
 
 A line for a path, socket or program that does not exist has no effect, except for `allow write DIRECTORY/`, which creates the directory.
 
-**Nothing can be closed inside a directory that commands can write.** They could exchange what is there, also by a symbolic link that leads somewhere else. If an `allow write` line or `--add-dir` opens a directory, then a `deny` line for a path below it is an error, also if the path does not exist. `allow write ~/` is therefore not possible, because the default rules close logins below. An `allow` line for a path below such a directory, or for one that leads through it by a symbolic link, has no effect.
+**Nothing can be closed inside a directory that commands can write.** They could exchange what is there, also by a symbolic link that leads somewhere else. If an `allow write` line or `--add-dir` opens a directory, then a `deny` line for a path below it is an error, also if the path does not exist. `allow write ~/` is therefore not possible, because the default rules close logins below. An `allow read`, `allow write` or `allow outside` line for a path below such a directory, or for one that leads through it by a symbolic link, has no effect.
 
 ### 3.2 Arguments
 
@@ -226,7 +226,7 @@ Everything else is handed on to bash as it is: arguments, descriptors, working d
 
 A command can connect to a unix socket if one of these is true:
 
-1. an `allow connect` line names it
+1. an `allow connect` line names it. If it lies in a directory that commands can write, its server must have opened it under this path: a socket that was moved, or that a link leads to, does not count
 2. a command of the same user holds the listening socket, no matter in which call it was started
 3. every other user could connect: the permissions of the socket and of all directories above it allow it to *others*, the listening socket belongs to another user, and no `deny connect` line names it
 
@@ -282,7 +282,6 @@ All messages begin with `llsh: ` and go to standard error. Exit status, output a
 | a signal is refused | `llsh: refused: signal to process NUMBER (NAME). It was not started through llsh. If it has to be stopped, ask the user to do it.` |
 | a service of the user is refused | `llsh: refused: connect to PATH. This service belongs to the user. If it is needed, ask the user to add a line to RULES.` |
 | another service is refused, for example one that runs as root | `llsh: refused: connect to PATH. This service is not open to commands. Ask the user to do it.` |
-| a service is refused although an `allow connect` line names it | `llsh: refused: connect to PATH. RULES:LINE has no effect, because commands could exchange this socket. Ask the user to start the service with a socket in another directory.` |
 | another process is refused | `llsh: refused: look into process NUMBER. It was not started by this shell. If it is needed, ask the user to add a line "allow outside PROGRAM" to RULES.` |
 | a setuid or setgid program was started and fails | `llsh: refused: more rights for PROGRAM. No command can get the rights of root or of another user. Ask the user to run it.` |
 | a program that has `allow outside` lines fails, and none of them matches the arguments | `llsh: PROGRAM ran without additional rights. No rule for PROGRAM matches the arguments ARGUMENTS. If it is needed, ask the user to change this rule.` |
