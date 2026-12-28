@@ -60,7 +60,7 @@ The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.
 
 | | |
 |---|---|
-| edit, build, test and commit in the repository in which the agent works | yes |
+| edit, build, test and commit in the repository or directory in which the agent works | yes |
 | push, and open pull requests | yes, through `ssh` or `gh`. Other commands cannot read your keys |
 | install packages for a project | yes |
 | start a server that you can open in your browser | yes |
@@ -91,7 +91,9 @@ To install it for all users of a machine, use `sudo make install PREFIX=/usr/loc
 Start `llsh` in your terminal. You are now in a bash with the same rules as your agent:
 
 ```console
+$ cd ~/src/app
 $ llsh
+llsh: commands can write in ~/src/app and /tmp. "llsh --rules" shows everything.
 $ touch ~/llsh-test
 touch: cannot touch '/home/ann/llsh-test': Permission denied
 llsh: refused: write ~/llsh-test. No rule allows it. If it is needed, ask the user to add a line to ~/.config/llsh.conf.

@@ -8,7 +8,7 @@ This document is for you if you have [installed](../README.md#install) llsh and 
 
 ## 1. Connect your agent
 
-llsh needs no rules from you. Commands can write in the repository in which the agent starts them.
+llsh needs no rules from you. Commands can write in the repository or directory in which the agent starts them.
 
 Every agent needs the same three things:
 
@@ -120,9 +120,9 @@ All rules are lines in `~/.config/llsh.conf`.
 
 *You ask the agent to fix a defect. It reads the code, makes a worktree, edits, runs the tests, and commits.*
 
-This needs no rule. A command can write in the whole repository in which the agent starts it, with all of its worktrees.
+This needs no rule. A command can write in the whole repository in which the agent starts it, with all of its worktrees. If your work is not in a repository, it can write in the directory in which the agent starts it. Your home directory itself is never opened, so start the agent in a directory below.
 
-If the agent shall also clone, make worktrees beside a repository, or work in several repositories with one command, or if your work is not in a repository at all, name the directory that contains it:
+If the agent shall also clone, make worktrees beside a repository, or work in several repositories with one command, name the directory that contains it:
 
 ```
 allow write ~/src/
@@ -130,7 +130,7 @@ allow write ~/src/
 
 If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does the same without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
 
-This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, a login inside a repository, such as `.env`, cannot be closed.
+This has to be a directory of its own. `allow write ~/` is an error, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, commands cannot write in this repository any more, and say so. Move the file to another place instead.
 
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
 
@@ -284,7 +284,7 @@ Like the settings in section 1, these have not been tried with llsh itself yet. 
 A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. For the refusal, there are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
-- **It is needed.** Add a line to `~/.config/llsh.conf`. The next command can use it, and nothing has to be restarted. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
+- **It is needed.** Add a line to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine.
 - **You do it yourself**, in your own terminal.
 
 If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.

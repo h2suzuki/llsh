@@ -116,7 +116,7 @@ llsh requires Landlock ABI 3 (Linux 6.2), which covers all the rights for files 
 The broker's child builds the rule set in this order:
 
 1. **Reading** is allowed everywhere except for [closed](#72-what-commands-cannot-read) paths. Landlock can only allow, and a Landlock rule for a directory covers everything below. Therefore a directory with a closed path below can be listed, but gets no Landlock rule for its files. Its entries get one each, and those that contain the closed path are treated in the same way. This concerns only a few directories, such as the home directory and `~/.config`.
-2. **Writing** is allowed in the [repository](#71-where-commands-can-write), in the temporary directories, and below the directories in `allow write` lines. In the first two, reading is allowed as well. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
+2. **Writing** is allowed in the [place where llsh is started](#71-where-commands-can-write), in the temporary directories, and below the directories in `allow write` lines. In the first two, reading is allowed as well. If the line names a single file, its content can be changed, but the file cannot be replaced by another one. That would be a change of the directory.
 3. What an `allow read` line opens gets Landlock rules of its own. If a more precise line closes something below, they are made as in step 1.
 4. `/dev` and `/proc` stay usable as they are for the user.
 
@@ -284,15 +284,15 @@ Apart from [how git connects a repository with its worktrees](#71-where-commands
 
 ### 7.1 Where commands can write
 
-If llsh is started in a repository, the work is in this repository. So commands can write there without a rule, and in the directories in which every user can write, such as `/tmp`.
+The work is where llsh is started. So commands can write there without a rule: in the repository, or, if there is none, in the directory. They can also write in the directories in which every user can write, such as `/tmp`.
 
-**Only the place of llsh counts.** It is known however llsh is started: by an agent, by a script, or by the user in a terminal. Who started it, and where this program stands, makes no difference. The place is taken once, before bash starts. `cd` in a command does therefore not open another repository.
+**Only the place of llsh counts.** It is known however llsh is started: by an agent, by a script, or by the user in a terminal. Who started it, and where this program stands, makes no difference. The place is taken once, before bash starts. `cd` in a command does therefore not open another directory. If the agent itself changes its directory between two commands, the next one can write there, and no longer in the first one.
 
-**Repositories in hidden directories are not opened.** A command that starts in `~/.nvm` could otherwise change programs that the user runs later, outside the cage. Such repositories, the settings of the agents, the logins and llsh itself lie in hidden directories of the home directory. A repository with the work of the user seldom does, and then a line opens it.
+**There is one exception, and it has one reason.** A directory is not opened if something in it has to be protected: the home directory, a login, the rules, or llsh. An agent that is started in the home directory could otherwise change everything. No list of directories is needed for this. `~/.config` is not opened, because the login of `gh` is in it, and `~/.config/nvim` is.
 
 **A repository is more than a directory.** A worktree keeps its commits in the git directory of the repository, which can lie somewhere else. git connects the two with a link at each end. A command can write the end that is in the repository, and could name `~/.ssh` there. It cannot write the other end. So llsh follows a link only if both ends name each other. This is the one thing that the program of llsh knows about a tool. Without it, a commit in a worktree would need a rule.
 
-**What needs a line.** Landlock can open a directory, but not the creation of one certain directory in it. A clone or a new worktree beside the repository therefore needs a line for the directory above, such as `allow write ~/src/`. So does work in several repositories at the same time, and in a directory that is not a repository. If this is for one call only, `llsh --add-dir DIRECTORY` does the same without a line. An agent does not pass this option on: it starts llsh itself, always in the same way. Directories for an agent are therefore lines in the rule file.
+**What needs a line.** Landlock can open a directory, but not the creation of one certain directory in it. A clone or a new worktree beside the repository therefore needs a line for the directory above, such as `allow write ~/src/`. So does work in several repositories at the same time. If this is for one call only, `llsh --add-dir DIRECTORY` does the same without a line. An agent does not pass this option on: it starts llsh itself, always in the same way. Directories for an agent are therefore lines in the rule file.
 
 **To write is not to read.** An `allow write` line gives only what its word says. Otherwise a user who lets a program write into its directory would also open a login that lies there, and would not know it. Where both are wanted, there are two lines, as for `ssh` in its directory. `--add-dir` stands for both, because it is for a directory with work.
 
@@ -322,7 +322,7 @@ If the rule file has a line for a program, the default for this program does not
 
 **Why in the home directory.** Commands cannot write there, so the rule file in `~/.config` and the program in `~/.local` are as safe as they would be in `/etc` and `/usr/local`. What can change them is the agent itself with its own tools for editing, because these are not commands. The agent asks its user before it uses them, or its settings forbid it. If a user wants to rely on root instead, llsh can be installed into `/usr/local`, and then its rules are in `/etc/llsh.conf`.
 
-**Why a line can have no effect.** A rule is worth nothing if a command can change what it means. A path that leads through a directory that commands can write is such a case: a command could put a link to another place there. llsh ignores a line that would open something in this way. If the line closes something, llsh does not start, because it cannot do what the line says. It does not start either if commands could write to the rules or to llsh.
+**Why a line can have no effect.** A rule is worth nothing if a command can change what it means. A path that leads through a directory that commands can write is such a case: a command could put a link to another place there. llsh ignores a line that would open something in this way. If the line closes something inside a directory that another line opens, llsh does not start, because it cannot do what both say. It does not start either if commands could write to the rules or to llsh.
 
 ### 7.5 How a command gets to llsh
 
@@ -430,7 +430,7 @@ These are not requirements. The design has set them itself, and they can change 
 | Condition | Reason |
 |---|---|
 | The protection is for an agent that makes mistakes, or that follows a bad instruction without knowing it. It makes an attack harder, but does not promise to stop one that is written for llsh | the agent shares its files, the network and the user account with its user, and this leaves the ways of [section 8](#8-what-llsh-does-not-stop) open |
-| Commands write, and change permissions, only in the repository in which llsh is started, in the temporary directories, where a rule or `--add-dir` names a place, and in `/dev` and `/proc` | most damage by mistake is a wrong path |
+| Commands write, and change permissions, only in the repository or directory in which llsh is started, in the temporary directories, where a rule or `--add-dir` names a place, and in `/dev` and `/proc` | most damage by mistake is a wrong path |
 | Files, owners, processes and the network look as they do on the host | cause B |
 | Outside the places where a command can write, it cannot change the owner, the times and the extended attributes of a file either, not only its permissions | `chown` and `touch` with a wrong path do damage as well, and the kernel offers the same way to stop them |
 | A system call that llsh does not know fails with `ENOSYS`, like on an older kernel | new kernels add calls. One of them could change permissions or connect, and nobody would notice the gap |
