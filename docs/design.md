@@ -237,7 +237,7 @@ This is the most complex part of llsh. It is there for one requirement, that a s
 
 llsh does not limit the hosts to which a command connects. This is a choice of the design, and it is looser than the sandbox of Claude Code. That one, by default, asks the user before a command connects to a host that has not been allowed. With llsh, a command can send what it can read to any host.
 
-The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The two ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). And the broker sees addresses, but not the names in the list.
+The reason is that a list of hosts is again the kind of list that llsh is to end. Every tool, every package and every page of documentation adds to it, and each gap stops a command (C6). This does not settle [P3](requirements.md#protection). The ways to enforce it have a price of their own. A network namespace takes `localhost` away: the browser of the user does not reach the server of the agent any more (cause B). The broker alone sees addresses, but not the names in the list. Both together, a proxy that knows the names and a broker that refuses every other way to the outside, would keep `localhost`. How ssh, name resolution and tools without a proxy setting would work then is not worked out.
 
 ## 6. Explaining refusals
 
