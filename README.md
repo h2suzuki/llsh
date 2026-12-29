@@ -66,7 +66,7 @@ The cage is made with [Landlock](https://docs.kernel.org/userspace-api/landlock.
 | start a server that you can open in your browser | yes |
 | use rootless Docker, tmux or other services of yours | only if you allow it |
 | read private keys, logins and browser profiles | no |
-| read files on the drive `C:` of Windows, in WSL | only in the repository in which the agent works, and where you allow it |
+| read files on the drive `C:` of Windows, in WSL | only in the repository in which the agent works, and [where you allow it](docs/usage.md#29-use-files-and-programs-of-windows-in-wsl) |
 | write anywhere else | no |
 | `sudo` | no. The agent asks you to run the command |
 

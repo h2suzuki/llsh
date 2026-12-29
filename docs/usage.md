@@ -133,6 +133,7 @@ The agent needs no instructions about llsh.
 | [change the system](#26-change-the-system) | nothing. You do the step that needs `sudo` |
 | [keep the sandbox of Claude Code as well](#27-keep-the-sandbox-of-claude-code-as-well) | a rule, and other settings of Claude Code |
 | [run a program of your own outside the cage](#28-run-a-program-of-your-own-outside-the-cage) | a rule |
+| [use files and programs of Windows, in WSL](#29-use-files-and-programs-of-windows-in-wsl) | nothing for a repository. A rule for everything else, which makes every command start later |
 
 All rules are lines in `~/.config/llsh.conf`.
 
@@ -151,14 +152,6 @@ allow write ~/src/
 If you start llsh yourself and need another directory only this once, `llsh --add-dir ~/src/other` does it without a line. The option `--add-dir` of an agent is not enough: it is for the tools of the agent, and llsh does not see it.
 
 This has to be a directory of its own. `allow write ~/` has no effect, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, the repository is not opened any more, and every refusal names your line. Move the file to another place instead.
-
-**In WSL,** a git repository on the drive `C:` of Windows works like every other one. The other files on this drive are closed, because the logins of Windows programs are among them, and no permissions show which files these are. Commands see only their names. Open what the agent needs:
-
-```
-allow read /mnt/c/Users/ann/Downloads
-```
-
-A directory with work that is no repository needs an `allow write` line as well. Do not open your whole Windows home directory. You could close single directories in it again, but llsh would then have to look at everything beside them, and each command would start later, by about half a millisecond for each entry beside them. The other drives of Windows can be read like your files in Linux.
 
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
 
@@ -330,23 +323,43 @@ allow outside ~/bin/deploy (staging|test)
     allow read ~/.config/deploy
 ```
 
-The script and what it starts can then read this login. It gets the variables of your agent, but not those that a command sets, as in `REGION=eu ~/bin/deploy test`. If it shall get one, add `allow env $REGION`, indented as well. With `allow everything` in place of the second line, it runs without a cage. This is also how a Windows program can be started in WSL:
+The script and what it starts can then read this login. It gets the variables of your agent, but not those that a command sets, as in `REGION=eu ~/bin/deploy test`. If it shall get one, add `allow env $REGION`, indented as well. With `allow everything` in place of the second line, it runs without a cage.
+
+Other arguments are not forbidden. `~/bin/deploy production` runs like every other command, and fails because it cannot read the login. This needs a login that is closed to commands. If it is in a file that every user can read, close it with a line `deny read ~/.config/deploy`, without indentation.
+
+The script must not lie in a directory that commands can write: they could change it. If it does, the line has no effect, and `llsh --rules` says so.
+
+### 2.9 Use files and programs of Windows, in WSL
+
+*The agent works in WSL. It shall read a log that you have downloaded in Windows.*
+
+The drive `C:` of Windows is closed. The logins of Windows programs are on it, and no permissions show which files these are. Commands see only the names of the files. A git repository on this drive needs no rule if the agent starts its commands there. For everything else, name the directory:
+
+```
+allow read /mnt/c/Users/ann/Downloads
+```
+
+If commands shall write there, add `allow write /mnt/c/Users/ann/Downloads/`.
+
+**With such a line, every command starts later, by up to about 10 ms.** llsh sets up the cage anew for each command, and then has to find the directory on a drive that is slow to reach from WSL. This is so for each command, also if it does not use the directory. A repository on this drive costs the same while the agent works in it. Otherwise llsh does not look at the drive, and no time is lost. So if a file is needed only once, copy it into the repository yourself, and write no line.
+
+**Do not open your whole Windows home directory.** The logins would be open as well. To close them again with `deny read` lines costs much more time: llsh then has to look at every entry beside them, for about half a millisecond each, and a home directory can have more than a hundred.
+
+The other drives of Windows can be read without a line. An `allow write` line for one of them costs the same time as above.
+
+Programs of Windows would run outside the cage, so commands cannot start them. This rule lets them use the clipboard:
 
 ```
 allow outside clip.exe
     allow everything
 ```
 
-Other arguments are not forbidden. `~/bin/deploy production` runs like every other command, and fails because it cannot read the login. This needs a login that is closed to commands. If it is in a file that every user can read, close it with a line `deny read ~/.config/deploy`, without indentation.
-
-The script must not lie in a directory that commands can write: they could change it. If it does, the line has no effect, and `llsh --rules` says so.
-
 ## 3. When something is refused
 
 A line that begins with `llsh: refused` says what was refused. If the program has also reported an error of its own, look at that first: a program can go on without a file, and fail because of something else. `llsh: withheld` and `llsh: PROGRAM did not get` say the same about a variable. There are three answers:
 
 - **It was a mistake of the agent.** Nothing has to be done. The agent sees the line and changes its plan.
-- **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine. If only one program shall read it, write [a rule for this program](#28-run-a-program-of-your-own-outside-the-cage) instead of the `allow read` line.
+- **It is needed.** Add the line that it names to `~/.config/llsh.conf`. The next command of the agent can use it, and nothing has to be restarted. For a file on a drive of Windows, see first [what such a line costs](#29-use-files-and-programs-of-windows-in-wsl). Only a shell that you have started yourself keeps its rules until you leave it. If a file is closed, do not change its permissions: this opens it to everybody on the machine. If only one program shall read it, write [a rule for this program](#28-run-a-program-of-your-own-outside-the-cage) instead of the `allow read` line.
 - **You do it yourself**, in your own terminal.
 
 If a program with a rule runs with arguments that the rule does not name, it has no more rights than other commands. If it then fails, the line begins with the name of the program instead, as in `llsh: gh ran without additional rights`.
