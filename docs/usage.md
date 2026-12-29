@@ -152,6 +152,14 @@ If you start llsh yourself and need another directory only this once, `llsh --ad
 
 This has to be a directory of its own. `allow write ~/` has no effect, because the logins lie below. For the same reason, nothing inside a directory with work can be closed, such as `.env` in a repository. If you write `deny read` for it, the repository is not opened any more, and every refusal names your line. Move the file to another place instead.
 
+**In WSL,** a git repository on the drive `C:` of Windows works like every other one. The other files on this drive are closed, because the logins of Windows programs are among them, and no permissions show which files these are. Commands see only their names. Open what the agent needs:
+
+```
+allow read /mnt/c/Users/ann/Downloads
+```
+
+A directory with work that is no repository needs an `allow write` line as well. Do not open your whole Windows home directory. You could close single directories in it again, but llsh would then have to look at everything beside them, and each command would start later, by about half a millisecond for each entry beside them. The other drives of Windows can be read like your files in Linux.
+
 The download directories of pip, uv, npm, cargo and Go are open. If another tool keeps its downloads somewhere else, the first attempt says so, and you add a line, such as `allow write ~/.gradle/caches/`. This line does not open what is closed there. If the tool also has to read closed files, the refusal says so, and names the line `allow read ~/.gradle/caches`.
 
 **npm with a private registry** has the address and the login in `~/.npmrc`, which is closed. npm then goes on with the public registry, and llsh says so. `allow read ~/.npmrc` opens the file for all commands.
@@ -322,7 +330,12 @@ allow outside ~/bin/deploy (staging|test)
     allow read ~/.config/deploy
 ```
 
-The script and what it starts can then read this login. It gets the variables of your agent, but not those that a command sets, as in `REGION=eu ~/bin/deploy test`. If it shall get one, add `allow env $REGION`, indented as well. With `allow everything` in place of the second line, it runs without a cage.
+The script and what it starts can then read this login. It gets the variables of your agent, but not those that a command sets, as in `REGION=eu ~/bin/deploy test`. If it shall get one, add `allow env $REGION`, indented as well. With `allow everything` in place of the second line, it runs without a cage. This is also how a Windows program can be started in WSL:
+
+```
+allow outside clip.exe
+    allow everything
+```
 
 Other arguments are not forbidden. `~/bin/deploy production` runs like every other command, and fails because it cannot read the login. This needs a login that is closed to commands. If it is in a file that every user can read, close it with a line `deny read ~/.config/deploy`, without indentation.
 
