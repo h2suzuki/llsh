@@ -125,6 +125,8 @@ If a file system is mounted in two places, a closed path is closed under both na
 
 Because Landlock rules are for the entries that exist at the start, a command that is already running cannot read an entry that is replaced later, such as a new `~/.gitconfig`. The next one can.
 
+**The broker keeps open what has a Landlock rule,** as long as a command of its cage runs. A [keeper](#34-processes) does the same for its program. A Landlock rule is not for a name, but for the inode, with which the kernel represents a file or directory. The Windows drives in WSL 2 are a file system (9p) that makes a new inode as soon as nobody has the old one open. The rule would then match nothing, and commands could not even read there. This would not be a gap in the protection, but nobody could work on such a drive. The other file systems do not need this. They are treated in the same way, so that llsh does not have to know which ones do.
+
 ### 3.3 System calls
 
 A seccomp filter, with which the kernel can refuse or forward single system calls, covers what Landlock does not:
