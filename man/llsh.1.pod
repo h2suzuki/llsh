@@ -1,0 +1,287 @@
+=encoding utf8
+
+=head1 NAME
+
+llsh - run bash for a coding agent, with restricted access to the machine
+
+=head1 SYNOPSIS
+
+B<llsh> [B<--add-dir> I<DIRECTORY>]... [I<BASH-ARGUMENTS>]
+
+B<llsh> [B<--add-dir> I<DIRECTORY>]... B<--rules>
+
+B<llsh> [B<--add-dir> I<DIRECTORY>]... B<--explain> I<PROGRAM> [I<ARGUMENTS>]
+
+B<llsh> B<--bash-env> | B<--help> | B<--version>
+
+=head1 DESCRIPTION
+
+llsh runs F</bin/bash> with the given arguments in a I<cage>. The cage is a set of restrictions on bash and on the programs that bash starts:
+
+=over 4
+
+=item *
+
+They can read most files, but not those that are likely to contain credentials. They can write to the Git repository or directory in which llsh starts, and to a few other places. Only there can they change the permissions of a file.
+
+=item *
+
+They cannot connect to the Unix sockets of services that you started, such as C<ssh-agent>, tmux or rootless Docker. Network connections are not restricted, including those to ports of your own machine.
+
+=item *
+
+They can see all processes, but can send signals only to processes that were started through llsh, in this or another invocation.
+
+=item *
+
+Setuid programs such as C<sudo> gain no privileges.
+
+=back
+
+Everything else works as in bash. B<llsh.conf>(5) describes in detail what the cage allows, and how to change it with rules. Ordinary work in a Git repository needs no rule.
+
+If the cage denies an operation, llsh prints a message to standard error, in most cases only if the program then fails. If bash is not interactive, the message appears below the output of the command line. It says what was denied, why, and what to do:
+
+    llsh: denied: write ~/notes/todo.txt (bash). Commands can write to ~/src/app and /tmp. If this is needed, ask the user to add "allow write ~/notes/" to ~/.config/llsh.conf.
+
+llsh is made for coding agents, which start it in place of bash; see "USE BY AN AGENT". You can also start C<llsh> in a terminal, to work under the same restrictions as your agent.
+
+If a process in a cage starts llsh, the new bash runs in the same cage.
+
+=head1 TERMS
+
+The documentation of llsh uses these words only with the following meanings:
+
+=over 4
+
+=item cage
+
+The set of restrictions under which llsh runs bash. It applies to bash and to every process that descends from it, except programs that run outside the cage.
+
+=item command
+
+A process that runs in the cage. bash itself is a command.
+
+=item command line
+
+The text that the agent passes to its shell. One command line can start many commands.
+
+=item named program
+
+A program that an B<allow outside> rule names.
+
+=item outside the cage
+
+Not in the cage. The agent, the processes of llsh itself, and everything else that you do not start through llsh are outside the cage. A named program runs outside the cage if the rules allow this for the arguments with which it is started; see B<llsh.conf>(5). It is then called a I<program outside the cage>.
+
+A program outside the cage runs in a I<cage of its own>, where it can do what a command can do and what the indented rules for it add, unless one of these rules is B<allow everything>. The processes that it starts run in this second cage too, except a named program that a rule again lets run outside the cage.
+
+=item without a cage
+
+In no cage at all, neither in the cage nor in a cage of its own. This is so for everything that is not started through llsh. It is also so for a named program to which the indented rule B<allow everything> applies, and for the processes that this program starts. llsh restricts these only in that setuid programs gain no privileges.
+
+=item agent
+
+The program that starts llsh. If you start llsh in a terminal, your shell is the agent.
+
+=item invocation
+
+One start of llsh by the agent, with all processes that descend from it. If a process in a cage starts llsh again, this belongs to the same invocation. If a process without a cage starts llsh, a new invocation begins, and this process is its agent.
+
+=item sandbox
+
+The confinement that is built into some agents, such as the sandbox of Claude Code. llsh replaces it. What llsh provides is called a cage, never a sandbox.
+
+=back
+
+B<llsh.conf>(5) defines the terms that belong to rules: I<start directory>, I<private>, I<unreadable>, I<withheld> and I<protected>.
+
+=head1 OPTIONS
+
+llsh recognizes these options only before all other arguments. It passes everything else to bash. If llsh is started under the name C<bash>, it also passes B<--help> and B<--version> to bash.
+
+=over 4
+
+=item B<--add-dir> I<DIRECTORY>
+
+Lets commands read and write this directory in this invocation, in addition to the start directory. If I<DIRECTORY> is in a Git repository, the whole repository becomes readable and writable, unless it contains a protected path outside I<DIRECTORY>; in that case only I<DIRECTORY> does. The path can be relative to the working directory. The option can be repeated.
+
+The access is the same as with an B<allow read> and an B<allow write> rule in F<llsh.conf> for the directory or the repository.
+
+The option is meant for work in a terminal. An agent starts llsh with the same arguments every time, so a directory that its commands need belongs in F<llsh.conf>.
+
+It is an error if I<DIRECTORY> does not exist, contains a protected path, or is reached through a symbolic link that a command could replace. If llsh is started in a cage, it is an error if I<DIRECTORY> is not already writable, because an existing cage cannot be extended.
+
+=item B<--rules>
+
+Prints the directories that commands can write to, the paths that they cannot read, and all rules, including the default rules, with patterns and symbolic links resolved. The output names the origin of each item, such as a line of F<llsh.conf> or a default rule. It gives the reason if a rule has no effect, if a directory is not writable, or if llsh ignores file modes because of the umask. If llsh is started in a cage, the output describes this cage, and says whether F<llsh.conf> has changed since the cage was built.
+
+=item B<--explain> I<PROGRAM> [I<ARGUMENTS>]
+
+Prints whether I<PROGRAM> would run in the cage, in a cage of its own or without a cage if a command started it with these arguments, and which rule decides this. It does not start I<PROGRAM>. If llsh is started in a cage, the answer is for a program that is started in this cage.
+
+=item B<--bash-env>
+
+Prints the path of the file F<bash-env>, which "USE BY AN AGENT" describes. If this file does not exist or cannot be read, llsh prints nothing to standard output and exits with a status other than 0.
+
+=item B<--help>
+
+Prints a summary of the options.
+
+=item B<--version>
+
+Prints the version of llsh.
+
+=back
+
+The output of B<--rules> and B<--explain> is meant for people. Its format can change.
+
+=head1 INTERACTIVE USE
+
+If bash is interactive, llsh first prints one line to standard error that says where commands can write:
+
+    llsh: commands can write to ~/src/app and /tmp. Run "llsh --rules" for details.
+
+The line names neither F</var/tmp> nor F</dev/shm>, nor the directories that default rules make writable, such as F<~/.cache>.
+
+If the start directory or the directory of an B<allow write> rule is not writable, the line says why:
+
+    llsh: commands can write only to /tmp. ~ is not writable because it is your home directory. Run "llsh --rules" for details.
+
+If llsh is started in a cage, it prints this line instead:
+
+    llsh: already inside a cage. Commands can write to ~/src/app and /tmp.
+
+=head1 USE BY AN AGENT
+
+If the agent has a setting for its shell, enter the full path of F<I<PREFIX>/lib/llsh/bin/bash>; "FILES" explains I<PREFIX>. This is llsh under a name that every agent accepts as a shell.
+
+Also set two variables in the environment of the agent. They make an agent that has no such setting use llsh, and they help if an agent starts F</bin/bash> although it has one.
+
+=over 4
+
+=item C<BASH_ENV>
+
+The text C<$(~/.local/bin/llsh --bash-env || kill -9 $$)>, with the path of the program if it is installed elsewhere. The variable has to contain this text itself, not the result of its expansion. If you set it in a shell, therefore enclose the text in single quotes.
+
+=item C<SHLVL>
+
+The number C<1>.
+
+=back
+
+bash expands the value of C<BASH_ENV> before it executes a command line or a script, and then reads the file whose path llsh has printed. This file, F<bash-env>, replaces the bash process with llsh. llsh receives the same command line or script, the same arguments, and the shell options in effect, such as B<-e> or B<pipefail>. If llsh is missing or C<llsh --bash-env> fails, bash kills itself, and no part of the command line is executed.
+
+bash does not read C<BASH_ENV> in these cases, and the command line then runs without a cage:
+
+=over 4
+
+=item *
+
+bash is interactive, runs in POSIX mode or with the option B<-p>, or was started under the name C<sh>.
+
+=item *
+
+C<SHLVL> is not set, and in addition either standard input is a socket or C<SSH_CLIENT> is set. Setting C<SHLVL> prevents this case.
+
+=back
+
+A login shell reads its profile files before F<bash-env>, so the programs that these files start run without a cage.
+
+If the value of C<BASH_ENV> contains C<llsh --bash-env> or is the path of F<bash-env>, llsh removes the variable from the environment of every process that it starts.
+
+Turn off the sandbox of the agent. If it stays on, llsh runs inside it, and both restrict every command. With some agents, such as Claude Code, every command then fails, unless the sandbox is configured to work with llsh.
+
+=head1 EXIT STATUS
+
+llsh exits with the exit status of bash. If a signal terminates bash, llsh terminates itself with the same signal.
+
+If llsh cannot build the cage, it prints C<llsh:> and the reason to standard error, exits with status 126, and starts nothing. This message distinguishes the case from a command line that itself ends with status 126. The possible reasons are:
+
+=over 4
+
+=item *
+
+F<llsh.conf> contains an error; see B<llsh.conf>(5).
+
+=item *
+
+B<--add-dir> names a directory that llsh cannot add; see "OPTIONS".
+
+=item *
+
+Commands could write to F<llsh.conf> or to an installed file of llsh, for example because llsh is installed below F</tmp>.
+
+=item *
+
+The system does not meet the requirements below.
+
+=item *
+
+Another step before the start of bash failed.
+
+=back
+
+=head1 REQUIREMENTS
+
+llsh needs a Linux kernel with Landlock ABI 3 (Linux 6.2), seccomp notifications and C<unix_diag>. If the security module Yama is active, F</proc/sys/kernel/yama/ptrace_scope> has to be 0 or 1. The kernels of Ubuntu 24.04, Ubuntu 26.04 and WSL 2 meet these requirements.
+
+=head1 LIMITATIONS
+
+llsh protects against the mistakes of an agent. It is not designed to stop a program that was written to get around it. In particular:
+
+=over 4
+
+=item *
+
+Commands can send everything that they can read to any host.
+
+=item *
+
+A command can change a file in the repository that you or the agent later execute without a cage, such as a Makefile.
+
+=item *
+
+llsh does not restrict the agent's own tools for reading and editing files, because they do not run in the shell. Only the settings of the agent can restrict them.
+
+=back
+
+=head1 FILES
+
+I<PREFIX> is F<~/.local>, unless C<make install> is given another one.
+
+=over 4
+
+=item F<~/.config/llsh.conf>, F</etc/llsh.conf>
+
+The rules. If the program F<llsh> is below your home directory, it reads the first file, otherwise the second. It never reads both. C<make install> creates the file, with a comment and no rules, unless it already exists.
+
+=item F<I<PREFIX>/bin/llsh>
+
+The program.
+
+=item F<I<PREFIX>/lib/llsh/bin/bash>
+
+A link to the program.
+
+=item F<I<PREFIX>/lib/llsh/bash-env>
+
+The script that replaces bash with llsh.
+
+=item F<I<PREFIX>/lib/llsh/llsh.so>
+
+A library that llsh loads into commands. It passes the start of a named program to llsh, and it reports denied operations.
+
+=item F<I<PREFIX>/share/man/man1/llsh.1>, F<I<PREFIX>/share/man/man5/llsh.conf.5>
+
+The manual pages.
+
+=item F<~/.local/state/llsh/outside>
+
+A directory with a link for each program name in an B<allow outside> rule. llsh puts it first in the C<PATH> of statically linked programs and of programs written in Go, so that the rules also apply to a named program that such a program starts by its name.
+
+=back
+
+=head1 SEE ALSO
+
+B<llsh.conf>(5), B<bash>(1), B<landlock>(7)
