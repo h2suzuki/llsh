@@ -1,8 +1,8 @@
 # Problem and requirements
 
-This document describes the problem that llsh solves, its causes, and what llsh has to achieve. It is the standard for everything else in this repository. The [design](design.md) describes how llsh is built and which constraints it adds.
+This document says which problem llsh solves, what causes it, and what llsh has to achieve. The requirements are those of the maintainer. They are the standard for everything else in this repository.
 
-All documents use these terms. A *sandbox* is the confinement that is built into an agent, such as the sandbox of Claude Code. The *cage* is the set of restrictions that llsh places on bash and on the programs that bash starts. The text that an agent passes to the shell is a *command line*. A *command* is a program that the agent runs through the shell. In the sections about llsh, only a program in the cage is called a command.
+[llsh(1)](../man/llsh.1.pod#terms) defines the terms *cage*, *command*, *sandbox* and others. Section 1 describes agents that work without llsh. In that section, a *command* is any program that the agent runs through its shell.
 
 1. [The problem](#1-the-problem)
 2. [Goal](#2-goal)
@@ -63,7 +63,7 @@ Every command has one of exactly two outcomes:
 - It does what it would do in bash without llsh.
 - llsh denies it, and a message says what was denied and why.
 
-The failures in section 1 are a third outcome. They must become impossible; making them rarer is not enough. The design states [where llsh does not achieve this](design.md#10-requirements-coverage).
+The failures in section 1 are a third outcome. They must become impossible; making them rarer is not enough. The design lists [the cases in which llsh does not achieve this yet](design.md#11-which-requirements-are-met).
 
 When llsh is complete, a comparison shows whether the goal is reached: the same agent performs the same tasks once with its own sandbox and once with llsh. The comparison counts failures, retries, requests to the user, and tokens.
 
@@ -81,7 +81,7 @@ More instructions do not help, because instructions are part of cause E. llsh mu
 
 ## 4. Requirements
 
-These are the requirements of the maintainer of llsh. They say what llsh has to achieve; the design states [which of them it meets](design.md#10-requirements-coverage). Constraints that the design sets for itself are not included; the design lists them [with their reasons](design.md#11-design-constraints).
+These requirements say what llsh has to achieve. How it achieves them, and what else the design demands of itself, is not decided here but in the [design](design.md), which also says [which requirements are met](design.md#11-which-requirements-are-met).
 
 ### A. Decide by program
 
@@ -105,7 +105,7 @@ These are the requirements of the maintainer of llsh. They say what llsh has to 
 
 ### D. Explain denials
 
-- **D1.** The error message is helpful: it says what was denied, why, and what to do.
+- **D1.** The message about a denied operation is helpful: it says what was denied, why, and what to do.
 
 ### E. One tool for every agent
 
