@@ -1,0 +1,26 @@
+=encoding utf8
+
+=head1 NAME
+
+llsh.conf - rules for llsh
+
+=head1 DEFAULT RULES
+
+=head2 Package manager caches
+
+Text with C<code>, I<italic> and B<bold>.
+
+    allow write ~/.cache/
+    allow read ~/.cache
+
+=head1 START DIRECTORY
+
+=over 4
+
+=item B<allow read> I<PATH>
+
+Commands can read I<PATH>. See L</DEFAULT RULES>, L<llsh(1)>, and L<llsh.conf(5)/PRIVATE FILES>.
+
+=back
+
+=cut
