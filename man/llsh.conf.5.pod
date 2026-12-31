@@ -2,25 +2,479 @@
 
 =head1 NAME
 
-llsh.conf - rules for llsh
+llsh.conf - rules for the commands that agents run in llsh
 
-=head1 DEFAULT RULES
+=head1 SYNOPSIS
 
-=head2 Package manager caches
+F<~/.config/llsh.conf>, or F</etc/llsh.conf> if llsh is not installed in a home directory
 
-Text with C<code>, I<italic> and B<bold>.
+=head1 DESCRIPTION
 
-    allow write ~/.cache/
-    allow read ~/.cache
+F<llsh.conf> contains I<rules>. A rule allows commands something that they cannot do by default, denies them something that they can do by default, or decides which programs run outside the cage. B<llsh>(1) defines the terms I<command>, I<cage> and I<outside the cage>, and says which of the two files llsh reads.
 
-=head1 START DIRECTORY
+The file can be empty or missing. llsh then applies the defaults that L</"DEFAULTS"> and L</"DEFAULT RULES"> describe. The default rules are part of the B<llsh> program, and F<llsh.conf> can override each of them.
+
+llsh reads the file at the start of each invocation. A change therefore takes effect with the next command line of the agent, but not in an interactive shell that is already running. C<llsh --rules> displays all rules in effect, including the default rules, and what commands can read and write as a result.
+
+=head1 SYNTAX
+
+Each line contains one rule, or is empty. A comment begins with C<#>, at the start of a line or after white space, and extends to the end of the line.
+
+A rule that begins with white space is an I<indented rule>. It applies to a program outside the cage; see L</"INDENTED RULES">. Every other rule applies to all commands, or says which programs run outside the cage.
 
 =over 4
 
-=item B<allow read> I<PATH>
+=item I<PATH>, I<DIRECTORY>
 
-Commands can read I<PATH>. See L</DEFAULT RULES>, L<llsh(1)>, and L<llsh.conf(5)/PRIVATE FILES>.
+A path begins with C</> or C<~/> and extends to the end of the line or to a comment. C<~/> stands for the home directory. C<~> alone is not a path. If the path leads through symbolic links, the rule applies to the file or directory to which they lead. A C</> at the end is significant only in B<allow write>.
+
+=item I<SOCKET>
+
+The path of a Unix socket, the path of a directory that contains sockets, or C<@NAME> for the socket I<NAME> in the abstract namespace. The path can begin with a variable, such as C<$XDG_RUNTIME_DIR>, which stands for its value in the environment of the agent. If the variable is not set there, the rule has no effect.
+
+=item I<PROGRAM>
+
+The name of a program, such as C<gh>, or a path that begins with C</> or C<~/>, such as C<~/bin/deploy>. A name stands for the first file with this name in the C<PATH> of the agent. In this search, llsh skips the directories to which commands can write.
+
+=item I<VARIABLE>
+
+The name of an environment variable with a C<$> in front, such as C<$AWS_REGION>.
 
 =back
 
-=cut
+I<PATH> and I<SOCKET> can be patterns as described in B<glob>(7), except in B<allow write> and B<deny write>. I<VARIABLE> can be such a pattern as well: C<$AWS_*> stands for every variable whose name begins with C<AWS_>.
+
+=head1 RULES FOR COMMANDS
+
+=over 4
+
+=item B<allow write> I<DIRECTORY>/
+
+Commands can create, change, rename and delete everything below this directory. If the directory does not exist, llsh creates it. Example: C<allow write ~/src/>
+
+=item B<allow write> I<PATH>
+
+Without C</> at the end, the effect of the rule depends on what exists at the path when llsh starts. For a directory, it is the same as with C</>. For a file, commands can change its content, but cannot replace, rename or delete it. Programs that save a file by replacing it, such as C<sed -i>, therefore fail. If nothing exists there, the rule has no effect. Example: C<allow write ~/notes/todo.txt>
+
+=item B<deny write> I<PATH>
+
+Commands cannot write to this path or to anything below it, not even if it is in the start directory. Example: C<deny write ~/.npm/>
+
+=item B<allow read> I<PATH>
+
+Commands can read and execute this file, or everything below this directory. This includes private files. It does not include a path below the directory that a B<deny read> rule names; see L</"PRECEDENCE">. Example: C<allow read ~/.config/myapp>
+
+=item B<deny read> I<PATH>
+
+Commands cannot read or execute this file, or the files below this directory. They can still list the files and see their names, sizes, times and owners. Example: C<deny read ~/Documents/taxes>
+
+=item B<allow connect> I<SOCKET>
+
+Commands can connect to this Unix socket, or to the sockets below this directory. Example: C<allow connect $XDG_RUNTIME_DIR/docker.sock>
+
+=item B<deny connect> I<SOCKET>
+
+Commands cannot connect to this Unix socket, or to the sockets below this directory, even if every user of the machine can connect. The rule has no effect on a server that a command started. Example: C<deny connect /run/postgresql>
+
+=item B<deny env> I<VARIABLE>...
+
+llsh I<withholds> these variables: it removes them from the environment of commands. Example: C<deny env $GH_TOKEN $GITHUB_TOKEN>
+
+=item B<allow env> I<VARIABLE>...
+
+Commands receive these variables, even if a B<deny env> rule names them too. Example: C<allow env $AWS_REGION> beside C<deny env $AWS_*>
+
+=back
+
+A rule for writing does not change what commands can read, and a rule for reading does not change what they can write, except that a B<deny read> rule protects its path; see L</"PROTECTED PATHS">. Commands therefore need both B<allow read> and B<allow write> for a directory that they could neither read nor write before.
+
+=head1 RULES FOR PROGRAMS
+
+=over 4
+
+=item B<allow outside> I<PROGRAM> [I<ARGUMENTS>]
+
+If the program is started with matching arguments, it runs outside the cage, in a cage of its own. There, it can do what a command can do and what the indented rules below this rule allow. Without I<ARGUMENTS>, the rule matches any arguments. Example: C<allow outside ~/bin/deploy (staging|test)>
+
+=item B<deny outside> I<PROGRAM> I<ARGUMENTS>
+
+If the program is started with matching arguments, it runs in the cage, even if an B<allow outside> rule matches the arguments as well. Example: C<deny outside gh pr merge ...>
+
+=item B<deny outside> I<PROGRAM>
+
+Without I<ARGUMENTS>, the rule removes the default B<allow outside> rules for this program. B<allow outside> rules for the program in F<llsh.conf> remain in effect. Example: C<deny outside ssh>
+
+=back
+
+None of these rules prevents a program from running. They decide only where it runs. A program that no B<allow outside> rule matches runs in the cage. If several match, the first one in the file applies.
+
+An B<allow outside> rule in F<llsh.conf> replaces all default B<allow outside> rules for the same program. To add arguments to the default ones, repeat the default rules in F<llsh.conf>. Two rules are for the same program if the names or paths in them lead to the same file.
+
+For example, the default rules let C<gh> run outside the cage with most of its subcommands. These rules in F<llsh.conf> change that:
+
+=over 4
+
+=item C<deny outside gh>
+
+C<gh> always runs in the cage.
+
+=item C<deny outside gh pr merge ...>
+
+C<gh pr merge> runs in the cage. The other subcommands run where they did before.
+
+=item C<allow outside gh (issue|pr) (list|view) ...>
+
+Only C<gh issue list>, C<gh issue view>, C<gh pr list> and C<gh pr view> run outside the cage, with any further arguments. Adding C<deny outside gh> to this rule changes nothing.
+
+=back
+
+=head2 Arguments
+
+I<ARGUMENTS> describes all arguments of the program, in order. It consists of elements that are separated by white space:
+
+=over 4
+
+=item *
+
+An extended regular expression, as described in B<regex>(7), stands for exactly one argument and has to match the whole argument.
+
+=item *
+
+C<...> stands for any number of arguments, including none.
+
+=back
+
+C<allow outside systemctl --user restart web\.service> matches C<systemctl --user restart web.service>, but not C<systemctl --user restart web.service db.service>. C<allow outside gh (issue|pr) ...> matches C<gh pr list> and C<gh issue create --title "auth token">, but not C<gh auth token>.
+
+=head2 Indented rules
+
+One or more B<allow outside> rules on consecutive lines, together with the indented rules directly below them, form a I<group>. The indented rules apply to every program that the group names, while it runs outside the cage. An empty line ends the group, and so does an unindented rule after the indented rules.
+
+=over 4
+
+=item B<allow read> I<PATH>, B<allow write> I<PATH>, B<allow connect> I<SOCKET>
+
+The program can do this in addition to what a command can do. These rules have the same meaning as L</"RULES FOR COMMANDS">, but apply to the program.
+
+=item B<allow env> I<VARIABLE>...
+
+The program receives these variables with the values that they have in the environment of the process that starts it. A variable that is not set there has the value from the environment of the agent, even if it is withheld from commands. Without this rule, the program receives the environment of the agent, and a variable that a command has set or changed does not reach it. C<$*> passes every variable, including variables such as C<LD_PRELOAD>, with which a command can load its own code into the program.
+
+=item B<allow everything>
+
+The program runs without a cage and can do what you can do, except that setuid programs such as C<sudo> gain no privileges. It receives the environment of the agent, including withheld variables.
+
+=back
+
+If the default rules contain indented rules for a program, these also apply to your B<allow outside> rules for the program. A group needs at least one indented rule, unless the default rules contain one for each program that the group names.
+
+=head1 PRECEDENCE
+
+Two rules conflict if one allows and the other denies the same kind of access (read, write or connect) to a path to which both apply. The first of these steps that applies decides:
+
+=over 4
+
+=item 1.
+
+The rule with the more specific path applies, that is, the rule whose path is below that of the other. C<~/.config/gh> remains unreadable because of the default rule C<deny read ~/.config/gh>, even if F<llsh.conf> contains C<allow read ~/.config>. A path is more specific than a pattern.
+
+=item 2.
+
+A rule in F<llsh.conf> applies rather than a default rule.
+
+=back
+
+Two conflicting rules for the same path in F<llsh.conf> are an error. An indented rule never conflicts with a rule for commands, because the two apply to different processes.
+
+=head1 DEFAULTS
+
+Where no rule decides, commands can read every file that you can read, except private files. They can write to the start directory and to the temporary directories. They receive the environment of the agent, and they can connect to every network port and to some Unix sockets. Programs run in the cage.
+
+=head2 Start directory
+
+The I<start directory> is the Git repository that contains the working directory of llsh. If there is no such repository, it is the working directory itself. Commands can read and write everything in it.
+
+=over 4
+
+=item *
+
+A repository includes its working tree, its Git directory and all of its worktrees, wherever they are. A submodule belongs to the repository that contains it.
+
+=item *
+
+Only the working directory in which llsh starts counts. C<cd> in a command line does not change where commands can write. If an agent changes its own working directory, the start directory changes with the next command line.
+
+=item *
+
+llsh takes the location of a worktree or a Git directory only from the files that Git itself writes for this purpose, F<.git> in the worktree and F<worktrees/NAME> in the Git directory, and only if each names the other. It ignores F<commondir> files and variables such as C<GIT_DIR>.
+
+=back
+
+The start directory is limited in these cases:
+
+=over 4
+
+=item *
+
+If a worktree other than the one in which llsh starts contains a protected path (see L</"PROTECTED PATHS">), it does not belong to the start directory.
+
+=item *
+
+If any other part of the repository contains a protected path, the start directory is the working directory alone. If the working directory contains a protected path too, commands get no additional access there.
+
+=item *
+
+If a B<deny read> or B<deny write> rule names the start directory or a directory above it, commands get no additional access there. A Git repository without a protected path is an exception: commands can read and write it, unless the rule is in F<llsh.conf> or names the repository itself. This exception makes it possible to work in a repository on the Windows drive C<C:> in WSL.
+
+=back
+
+=head2 Temporary directories
+
+Commands can read and write everything in F</tmp>, F</var/tmp> and F</dev/shm>. No rule changes this.
+
+=head2 Private files
+
+A file or directory is I<private> if you own it and other users have no permission to read it, as with mode 600. A directory is also private if other users have no permission to search it. Commands cannot read a private file, or anything in a private directory, if it is in one of these places:
+
+=over 4
+
+=item *
+
+directly in the home directory, with a name that begins with a dot, such as F<~/.vault-token>
+
+=item *
+
+one, two or three levels below a directory of this kind, such as F<~/.config/app/token>
+
+=back
+
+F<~/.bashrc> with mode 644 is not private, so commands can read it. They can also read F<~/notes/key> with mode 600, because it is in neither of these places.
+
+There are three exceptions:
+
+=over 4
+
+=item *
+
+If an B<allow read> or B<deny read> rule for commands names a path or a directory above it, only the rules decide whether commands can read the path.
+
+=item *
+
+The directories F<~/.config>, F<~/.local>, F<~/.local/share> and F<~/.local/state> are not regarded as private themselves, whatever their mode. What they contain can be private.
+
+=item *
+
+With a umask such as 027 or 077, every new file is private, whether it contains credentials or not. If llsh starts with such a umask, it regards no file as private, and only rules make a path unreadable.
+
+=back
+
+llsh looks at the modes once, when it starts. A path that commands cannot read, because it is private or because of a B<deny read> rule, is called I<unreadable>.
+
+=head2 Unix sockets
+
+Commands can connect to a Unix socket in these cases:
+
+=over 4
+
+=item *
+
+The server runs as another user, and every user can connect: the permissions of the socket and of all directories above it allow this. Examples are the name service and the system log. A socket in the abstract namespace has no permissions, so every user can connect to it.
+
+=item *
+
+A command started the server, in this or in an earlier invocation.
+
+=back
+
+A server that you started yourself, such as your tmux server, C<systemd --user> or rootless Docker, would treat a command as you. Commands can therefore connect to it only if an B<allow connect> rule names its socket.
+
+=head1 PROTECTED PATHS
+
+A command that can write to a directory can replace everything in it, for example with a symbolic link. llsh therefore does not make a directory writable for commands if the directory itself, or anything below it, is a I<protected> path:
+
+=over 4
+
+=item *
+
+the home directory
+
+=item *
+
+a path that a B<deny read> or B<deny write> rule names, unless an B<allow> rule for the same path overrides that rule
+
+=item *
+
+F<llsh.conf> and the installed files of llsh
+
+=back
+
+With C<allow write ~/notes/> and C<deny read ~/notes/private>, for example, commands cannot write to F<~/notes>. C<allow write ~/> has no effect. Indented B<allow write> rules are exempt, because they give access only to a program outside the cage.
+
+=head1 RULES WITHOUT EFFECT
+
+llsh ignores the following rules, and C<llsh --rules> says why:
+
+=over 4
+
+=item *
+
+an B<allow read>, B<allow write> or B<allow outside> rule whose path is below a directory that commands can write to, or leads through a symbolic link in such a directory: a command could make the path lead elsewhere
+
+=item *
+
+a B<deny read> or B<deny write> rule for a path in F</tmp>, F</var/tmp> or F</dev/shm>
+
+=item *
+
+a rule for a path, a socket or a program that does not exist when llsh starts, except B<allow write> I<DIRECTORY>/
+
+=back
+
+=head1 DEFAULT RULES
+
+These rules are part of the B<llsh> program. They have the same syntax as the rules in F<llsh.conf>.
+
+=head2 Package manager caches
+
+pip, uv, npm, cargo and Go download packages to these directories and fail if they cannot write there. Directories that contain installed programs, such as F<~/.cargo/bin>, are not listed: a command could replace a program that you later run yourself. F<~/.cache> has to be readable by rule because many tools create a directory with mode 700 in it.
+
+    allow write ~/.cache/
+    allow read ~/.cache
+    allow write ~/.npm/
+    allow write ~/.cargo/registry/
+    allow write ~/.cargo/git/
+    allow write ~/go/pkg/
+
+=head2 Credentials
+
+These are the usual files and directories with credentials. Commands cannot read them, whatever their mode is. The last one contains the profiles of browsers that are installed as snaps.
+
+    deny read ~/.ssh
+    deny read ~/.config/gh
+    deny read ~/.netrc
+    deny read ~/.git-credentials
+    deny read ~/.npmrc
+    deny read ~/.pypirc
+    deny read ~/.docker/config.json
+    deny read ~/.aws
+    deny read ~/.kube
+    deny read ~/.gnupg
+    deny read ~/.local/share/keyrings
+    deny read ~/.config/gcloud
+    deny read ~/.pgpass
+    deny read ~/.azure
+    deny read ~/.claude/.credentials.json
+    deny read ~/.codex/auth.json
+    deny read ~/.gemini/oauth_creds.json
+    deny read ~/.mozilla
+    deny read ~/snap
+
+=head2 Windows files and programs in WSL
+
+The Windows drive C<C:> contains the credentials of Windows programs, and in WSL the mode of a file there does not show whether it is private. Commands therefore cannot read the drive, except for a Git repository in which llsh starts. The second rule excludes a Windows home directory that is itself a Git repository from this exception. The third rule prevents commands from starting Windows programs, which would run without a cage.
+
+    deny read /mnt/c
+    deny read /mnt/c/Users/*
+    deny connect /run/WSL
+
+=head2 D-Bus system bus
+
+System services accept requests over this bus, and some of them do more for you than for another user. systemd-logind, for example, reboots the machine without asking for a password if you are logged in locally. Commands therefore cannot connect to the bus. C<systemctl> can, with the subcommands that only display information.
+
+    deny connect /run/dbus/system_bus_socket
+
+    allow outside systemctl (cat|is-.*|list-.*|show|status) ...
+    allow outside systemctl --no-pager (cat|is-.*|list-.*|show|status) ...
+        allow connect /run/dbus/system_bus_socket
+
+=head2 SSH
+
+B<ssh>(1) needs your keys, writes to F<~/.ssh/known_hosts>, and uses your C<ssh-agent>. Git, C<scp> and C<rsync> start C<ssh> and therefore need no rule. Git signs commits with C<ssh-keygen -Y> if it is configured to use an SSH key, and sets C<$GIT_PROTOCOL> for C<ssh>.
+
+    allow outside ssh
+    allow outside ssh-keygen -Y ...
+        allow read ~/.ssh
+        allow write ~/.ssh/
+        allow connect $SSH_AUTH_SOCK
+        allow env $SSH_AUTH_SOCK $GIT_PROTOCOL
+
+=head2 GitHub CLI
+
+C<gh> needs your GitHub token, which is in F<~/.config/gh>. The rules name the subcommands that do not print the token. C<gh auth git-credential> does print it, but C<git push> over HTTPS needs this subcommand.
+
+    allow outside gh (api|browse|co|issue|label|org|pr|project) ...
+    allow outside gh (release|repo|search|status|cache|run|ruleset) ...
+    allow outside gh (secret|variable|workflow|agent-task|attestation) ...
+    allow outside gh (codespace|gist|gpg-key|preview|ssh-key) ...
+    allow outside gh (completion|help|licenses|version) ...
+    allow outside gh (--help|--version) ...
+    allow outside gh auth status
+    allow outside gh auth git-credential ...
+        allow read ~/.config/gh
+        allow env $GH_* $GITHUB_*
+
+=head2 Programs that inspect processes
+
+C<lsof>, C<ss> and C<fuser> show which process uses a file or a port. In a cage, they would not find a server that an earlier command line started. C<fuser -k> is not included, because without a cage it could kill any of your processes.
+
+    allow outside lsof
+    allow outside ss
+    allow outside fuser [^-].*
+    allow outside fuser -[^k-]+ [^-].*
+        allow everything
+
+=head1 ERRORS
+
+If F<llsh.conf> contains one of these errors, llsh prints the reason with the file name and the line number, exits with status 126, and starts nothing:
+
+=over 4
+
+=item *
+
+a line that is not a rule as this page describes it
+
+=item *
+
+two conflicting rules for the same path
+
+=item *
+
+a group without an indented rule, if it needs one
+
+=item *
+
+an B<allow write> rule with C</> at the end for something that is not a directory
+
+=item *
+
+a rule that lets commands write to F<llsh.conf> or to an installed file of llsh
+
+=back
+
+=head1 EXAMPLES
+
+Let commands write to all repositories below F<~/src>, so that they can create worktrees and clones there:
+
+    allow write ~/src/
+
+Let every command read F<~/.npmrc>, which contains the credentials for a private registry:
+
+    allow read ~/.npmrc
+
+Let your own script read its credentials, but no other program:
+
+    deny read ~/.config/deploy
+
+    allow outside ~/bin/deploy (staging|test)
+        allow read ~/.config/deploy
+
+Let C<docker> use a rootless Docker daemon. This gives commands access to all your files, because a container can mount any directory:
+
+    allow outside docker
+        allow connect $XDG_RUNTIME_DIR/docker.sock
+        allow read ~/.docker
+        allow write ~/.docker/
+
+=head1 SEE ALSO
+
+B<llsh>(1), B<glob>(7), B<regex>(7), B<landlock>(7)
