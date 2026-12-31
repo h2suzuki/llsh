@@ -1,22 +1,22 @@
 # llsh
 
-llsh is a shell for coding agents. It runs bash in a cage that confines the agent's commands, and it reports what the cage denies.
+llsh is a shell for coding agents. It runs bash in a *cage*, a set of restrictions that the Linux kernel enforces. When the cage denies an operation, llsh prints a message that says so.
 
-Claude Code, Codex and other agents run their commands in a built-in sandbox, which protects your machine from their mistakes. The sandbox also gets in their way: a command fails for a reason that the agent cannot see, the agent tries other forms of the command, and in the end it asks you. llsh replaces this sandbox. Its goal is that every command either behaves as it does in bash, or is denied with a message that says so.
+Coding agents such as Claude Code and Codex run commands in a built-in sandbox, which protects your machine from their mistakes. The sandbox also gets in the agent's way: a command fails for a reason that the agent cannot see, the agent tries variants of the command, and in the end it asks you for help. llsh is meant to replace this sandbox. Its goal is that every command either behaves as it does in bash or is denied with a message that names the reason.
 
-> **Status:** llsh is not implemented yet, and its design is not finished. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md). The design lists [the requirements that it does not meet](docs/design.md#10-requirements-coverage). The commands and output below show how llsh will be used.
+> **Status:** llsh is not implemented yet, and its design is not finished. You cannot install it. This repository contains the [requirements](docs/requirements.md), the [design](docs/design.md) and the [specification](docs/spec.md). The design lists [the requirements that it does not meet](docs/design.md#10-requirements-coverage). The rest of this page describes how llsh will work.
 
 ## What llsh changes
 
 | With an agent's sandbox | With llsh |
 |---|---|
-| The text of a command determines whether it runs in the sandbox: `git worktree prune` works, but `git -C repo worktree prune` fails | Every command runs in the cage, however it is written. Only programs that a rule names get more access |
-| Root-owned files appear to belong to `nobody`, `/tmp` is not writable, and a server on `localhost` is unreachable. The agent takes this for the real state of your machine | Files, processes and the network are those of the host. The cage only denies some operations |
-| `gh` needs your GitHub token, so it has to run without any sandbox, like every other program that needs more access | `gh` runs outside the cage and can read the token. Other commands cannot |
-| After `Permission denied`, the agent guesses at the cause: the sandbox, a wrong path, or a broken installation | One line names what was denied and what to do |
-| Settings, hooks and instructions for the sandbox go out of date with the next version of the agent | llsh works without configuration, and the agent needs no instructions. All of your rules are in one file, for every agent |
+| The wording of a command line decides whether it runs in the sandbox. `git worktree prune` runs outside and works, but `git -C repo worktree prune` runs inside and fails | llsh decides separately for each program that is started, by its name and arguments, and ignores the text of the command line. Git needs no additional access, so it runs in the cage in both examples, and both work |
+| Root-owned files appear to belong to `nobody`, `/tmp` is not writable, and a server on `localhost` cannot be reached. The agent believes that your machine is really like this | Commands see the files, processes and network of your machine as they are. The cage only denies operations |
+| `gh` needs your GitHub token. It therefore has to run without any sandbox | `gh` runs in a separate cage, in which it can read the token. The shell and the other programs cannot read it |
+| After `Permission denied`, the agent guesses whether the sandbox, a wrong path or a broken installation is the cause | llsh prints one line that says what was denied and why |
+| Settings, hooks and instructions for the sandbox go out of date with the next version of the agent | Ordinary work needs no rules from you, and the agent needs no instructions about llsh. The rules that you do write are in one file, which applies to every agent that uses llsh |
 
-In this example, the user has added the rule `deny write ~/.npm/`. Without the last line, the agent would believe npm and try to repair a directory that is not broken:
+In the following example, you have forbidden commands to write to `~/.npm` with the rule `deny write ~/.npm/`. llsh prints the last line. Without it, the agent would believe npm's explanation and try to repair a directory that is not broken:
 
 ```console
 $ npm install
@@ -24,12 +24,16 @@ npm error Your cache folder contains root-owned files, due to a bug in
 npm error previous versions of npm which has since been addressed.
 npm error To permanently fix this problem, please run:
 npm error   sudo chown -R 1000:1000 "/home/ann/.npm"
-llsh: denied: write ~/.npm/_logs, ~/.npm/_cacache (node). See ~/.config/llsh.conf:3.
+llsh: denied: write ~/.npm/_logs, ~/.npm/_cacache (node). See ~/.config/llsh.conf:6.
 ```
 
 ## How it works
 
-Your agent starts `llsh` instead of `bash`. llsh starts a *broker*, and the broker starts bash in the cage. The broker itself runs outside the cage. When a command starts `gh`, the broker checks the program and its arguments against your rules and, if a rule matches, starts `gh` outside the cage.
+Your agent starts `llsh` instead of `bash`, and llsh runs bash in the cage. The programs that bash starts are in the cage too, except those that a rule lets run outside. This documentation calls a program in the cage a *command*.
+
+What commands can do is defined by *rules*, such as `allow write ~/src/`. llsh is installed with [default rules](defaults.conf), and you can add rules of your own.
+
+Some programs need access that commands do not have. `gh`, for example, has to read your GitHub token. A rule can let such a program run *outside the cage*, for all arguments or only for some. The *broker*, a process of llsh that runs outside the cage, checks the rules. If one of them matches, the broker starts the program in a separate cage. There, the program can do what a command can do and what the rule adds. A few programs, such as `lsof`, run without a cage because their rules say so. If no rule matches, the program runs in the cage like any other command.
 
 ```
   your agent
@@ -54,23 +58,30 @@ Your agent starts `llsh` instead of `bash`. llsh starts a *broker*, and the brok
   +---------------------------------+
 ```
 
-The cage uses [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a feature of the Linux kernel. llsh needs no container and no daemon, and no part of it runs as root. The [design](docs/design.md) explains each step.
+The cage uses [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a feature of the Linux kernel. llsh needs no container and no system service, and no part of it runs as root. The [design](docs/design.md) describes how it works in detail.
 
 ## What commands can do
 
-Without any configuration, commands can:
+With no rules of your own, commands can:
 
-- edit, build, test and commit in the repository or directory where the agent works
-- install packages for a project, and start a server that you can open in your browser
-- push through `ssh` and open pull requests through `gh`, although no other command can read your SSH keys or your GitHub token
+- edit, build, test and commit in the Git repository in which the agent starts llsh. Outside a repository, they can write to the directory in which the agent starts llsh, and to everything below it. Your home directory itself never becomes writable, so start the agent in a directory below it
+- install a project's dependencies with pip, uv, npm, cargo or Go
+- start a server that you can reach from your browser
+- push over SSH and open pull requests with `gh`. `ssh` and `gh` then run outside the cage: `ssh` can read your SSH keys, and `gh` can read your GitHub token. Commands can read neither. `gh` must keep its token in a file, not in the keyring; [Usage](docs/usage.md#22-push-open-pull-requests-and-sign-commits) explains how to set this up
 
-Commands cannot read private keys, other credentials or browser profiles. They cannot write outside the repository, `/tmp` and the download caches of package managers, and they cannot use `sudo`. If something needs `sudo`, the agent asks you to run it. Rootless Docker, your tmux and your other services need a rule. In WSL, the same applies to files on drive `C:` [outside the repository where the agent works](docs/usage.md#29-access-windows-files-and-programs-from-wsl).
+Commands cannot:
 
-Your rules go into [`~/.config/llsh.conf`](llsh.conf). For example, `allow write ~/src/` lets the agent work in every repository below that directory. The [default rules](defaults.conf) use the same syntax.
+- **Read files that are likely to contain your credentials.** The default rules name the most common ones, such as `~/.ssh`, `~/.config/gh`, `~/.aws` and `~/.mozilla`. llsh recognizes others by their mode: it checks the files and directories directly in your home directory whose names begin with a dot, and everything up to three levels below those directories. If the mode gives other users no read permission, commands cannot read the file. For example, commands can read `~/.bashrc` if its mode is 644, but not `~/.vault-token` if its mode is 600. With a umask such as 027 or 077, llsh ignores the mode ([see below](#what-llsh-does-not-protect-against)). The specification gives the [exact conditions](docs/spec.md#34-default-behavior).
+- **Write to other directories.** Besides the repository or directory in which llsh starts, commands can write only to `/tmp`, `/var/tmp`, `/dev/shm`, and the download caches of pip, uv, npm, cargo and Go, such as `~/.npm`.
+- **Use `sudo`.** It fails, and llsh prints a message that tells the agent to ask you.
+- **Connect to the Unix sockets of services that you started**, such as rootless Docker, your tmux server or `systemd --user`. A rule can allow this. Network connections, including those to `localhost`, are not restricted.
+- **Read files on the Windows drive `C:`** in WSL. If llsh starts in a Git repository on this drive, commands can read and write this repository. [A rule can allow access](docs/usage.md#29-access-windows-files-and-programs-from-wsl) to other directories.
+
+Your own rules go into `~/.config/llsh.conf`. For example, `allow write ~/src/` lets commands write to everything below `~/src`, so that the agent can work in all your repositories there.
 
 ## Install
 
-llsh supports Ubuntu 24.04 and 26.04 on x86-64, including WSL 2. It needs Linux 6.2 or later and a C compiler (`sudo apt install build-essential`). The design lists [what has not been checked yet](docs/design.md#10-requirements-coverage).
+llsh is designed for Ubuntu 24.04 and 26.04 on x86-64, including WSL 2. It needs Linux 6.2 or later. To build it, you need Git, make and a C compiler (`sudo apt install git build-essential`).
 
 ```sh
 git clone https://github.com/h2suzuki/llsh
@@ -79,13 +90,13 @@ make
 make install
 ```
 
-This installs llsh into `~/.local` and creates a file for your own rules, `~/.config/llsh.conf`. Root privileges are not needed. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at login.
+`make install` installs llsh into `~/.local`, for you alone, and needs no root privileges. It also creates `~/.config/llsh.conf`, which contains no rules yet, unless the file already exists. If your shell does not find `llsh`, log in again: Ubuntu adds `~/.local/bin` to `PATH` at login.
 
-To install llsh for all users of a machine, run `sudo make install PREFIX=/usr/local`. llsh is then in `/usr/local/bin` and `/usr/local/lib/llsh`, and the rule file is `/etc/llsh.conf`. Use these paths in your agent's settings.
+To install llsh for all users of a machine, run `sudo make install PREFIX=/usr/local`. The rule file is then `/etc/llsh.conf`, which applies to all users; `~/.config/llsh.conf` is not read. In your agent's settings, write `/usr/local` wherever the examples below have `~/.local` or `/home/ann/.local`.
 
 ## Try it without an agent
 
-Run `llsh` in your terminal. It starts bash with the restrictions that apply to your agent's commands:
+Run `llsh` in your terminal to work under the same restrictions as your agent's commands:
 
 ```console
 $ cd ~/src/app
@@ -98,11 +109,11 @@ $ gh pr list | head -3        # works as always
 $ exit
 ```
 
-The directory in which you start llsh determines where commands can write. `cd` does not change this. To work in another repository, start llsh there, or add the repository with `llsh --add-dir ~/src/lib`.
+The directory in which you start llsh decides where commands can write. `cd` in the shell does not change this. To work in another repository, start llsh there. To work in two at once, add the other one when you start llsh, as in `llsh --add-dir ~/src/lib`.
 
 ## Connect your agent
 
-For Claude Code, add the following to `~/.claude/settings.json`, with your own home directory:
+For Claude Code, add the following to `~/.claude/settings.json`. Replace `/home/ann` with your home directory:
 
 ```json
 {
@@ -115,21 +126,25 @@ For Claude Code, add the following to `~/.claude/settings.json`, with your own h
 }
 ```
 
-If llsh is missing, the `BASH_ENV` and `SHLVL` settings stop every command. Without them, Claude Code would run its commands without llsh and without a warning. The sandbox must be disabled, because no command runs when it is enabled together with llsh.
+`CLAUDE_CODE_SHELL` makes Claude Code use llsh as its shell. `/home/ann/.local/lib/llsh/bin/bash` is llsh itself. It is installed under the name `bash` as well, because Claude Code accepts only a shell whose name it knows.
 
-Remove the hooks and instructions that you created only because of the old sandbox. Then ask the agent to run `echo x > ~/llsh-test`. It must report a line that begins with `llsh: denied`.
+`BASH_ENV` and `SHLVL` are a safeguard. If the path in `CLAUDE_CODE_SHELL` is wrong, Claude Code uses `/bin/bash` without a warning. With these two settings, this bash hands every command line over to llsh. If llsh is not installed, bash stops before it executes anything.
 
-[docs/usage.md](docs/usage.md) has the settings for Codex, Antigravity (`agy`) and other agents, and the setup for common tasks such as pull requests, Docker, or one agent that runs another.
+Claude Code's sandbox must be off. If it is on, every command fails, unless you [set up both to work together](docs/usage.md#27-use-claude-codes-sandbox-as-well).
+
+Remove any hooks and instructions that you added only because of the sandbox. Then ask the agent to run `echo x > ~/llsh-test`. If llsh is set up correctly, the agent reports a line that begins with `llsh: denied`.
+
+[docs/usage.md](docs/usage.md) has the settings for Codex, Antigravity (`agy`) and other agents. It also explains the setup for common tasks, such as pull requests, Docker, or letting one agent run another.
 
 ## What llsh does not protect against
 
-llsh protects against the mistakes of an agent. It makes attacks harder, but it does not claim to stop an attack that targets llsh. In particular:
+llsh protects against an agent's mistakes. It makes an attack harder, but it is not designed to stop a command that was written to get around llsh. In particular:
 
 - **Network.** Commands can connect to any host and send whatever they can read, including your source code. Claude Code's sandbox is stricter: by default, it asks you before a command connects to a host that you have not allowed. You can [use both together](docs/usage.md#27-use-claude-codes-sandbox-as-well).
-- **Credentials that llsh does not recognize.** Without your own rules, llsh protects the credential files that the default rules name, and hidden files in your home directory that other users cannot read. If your umask is 027 or 077, it protects only the former. Commands can read credentials anywhere else: in a file that is not hidden, in a file that every user can read, or in an environment variable of your agent. Files in the repository, such as `.env`, are always readable.
-- **The agent's own tools.** llsh confines what the agent starts through its shell. The tools with which the agent reads and edits files are not commands, and only [the agent's settings](docs/usage.md#restrict-the-agents-own-tools) restrict them.
-- **Files that take effect later.** A command can change a Makefile that you run later, or settings in the repository that the agent reads. Both then act outside the cage.
-- **Access that a rule grants.** A command that can use Docker can reach all of your files. A command that deliberately tries to get your GitHub token or an SSH key can do so through `gh` or `ssh`. The cage prevents only accidental access.
+- **Credentials in other places.** Commands can read a password in a file that other users can read, such as `~/.bashrc` with mode 644, and a key in `~/Documents` whatever its mode is. They can also read everything below `~/.cache`, every file in the repository, including `.env`, and the environment variables of your agent. With a umask such as 027 or 077, other users cannot read any new file, so the mode does not show which files contain credentials. llsh then ignores the mode: commands cannot read the paths that a `deny read` rule names, but they can read all your other files.
+- **The agent's own tools.** llsh confines what the agent starts through its shell. The agent's built-in tools for reading and editing files are not commands. Only [the agent's settings](docs/usage.md#restrict-the-agents-own-tools) restrict them.
+- **Files that are used later.** A command can change a file in the repository that is later used outside the cage, such as a Makefile that you run in your own terminal, or a settings file of the agent.
+- **Access that a rule grants.** If you let commands use Docker, they can reach all your files through a container. The default rules let `ssh` and `gh` use your SSH keys and your GitHub token. A command that is written to steal them can do so through these two programs.
 
 The design has the [full list, with reasons](docs/design.md#8-known-limitations).
 
@@ -138,8 +153,8 @@ The design has the [full list, with reasons](docs/design.md#8-known-limitations)
 - [docs/usage.md](docs/usage.md): how to connect your agent and set up common tasks
 - [docs/requirements.md](docs/requirements.md): the problem, and what llsh has to achieve
 - [docs/design.md](docs/design.md): how llsh works, and why
-- [docs/spec.md](docs/spec.md): exact behavior, including options, rules and messages
+- [docs/spec.md](docs/spec.md): the exact behavior, including options, rules and messages
 
-If you find a way out of the cage that the design does not list, please report it privately: open the *Security* tab and select *Report a vulnerability*. For everything else, open an issue.
+If you find a way out of the cage that the design does not list, please report it privately: open the *Security* tab of this repository on GitHub and select *Report a vulnerability*. For everything else, open an issue.
 
 [MIT license](LICENSE)
