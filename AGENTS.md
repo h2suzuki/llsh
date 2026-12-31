@@ -15,7 +15,7 @@ Each document answers one question. Write a fact only where it belongs, and link
 The causes A to E of the [problem](docs/requirements.md#12-why-it-happens) are the thread through all of them.
 
 - **The requirements belong to the maintainer.** What the design needs in addition is a [condition of the design](docs/design.md#11-conditions-of-the-design), not a requirement.
-- **Check a proposal against all requirements,** not only against the latest finding. If the state of a requirement changes, change its line in [section 10 of the design](docs/design.md#10-how-the-requirements-are-met).
+- **Check a proposal against all requirements,** not only against the latest finding. If the state of a requirement changes, change its line in [section 10 of the design](docs/design.md#10-requirements-coverage).
 - **If a defect seems to need an exception, a new setting or a special case for one tool, change the design instead.**
 - **What you have chosen is a choice.** Give the reason. Do not call it decided or accepted; the maintainer decides by merging.
 - **Write about the present.** No earlier versions, no attempts, nothing that is not in this repository. The reason for a change belongs in the commit message.
